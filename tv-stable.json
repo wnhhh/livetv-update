@@ -1,9 +1,9 @@
 {
-  "tag_name": "v3.3.25",
+  "tag_name": "v3.3.34",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.25/livetv-3.3.25.apk"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.34/livetv-3.3.34.apk"
     }
   ],
-  "body": "3.3.25 更新内容\n1. （请补充本版改动说明）"
+  "body": "3.3.34 更新内容\n1. 开机后自动检查更新：进入主界面即静默查一次 GitHub 清单，有新版本自动打开更新页\n2. 「更新强提醒」默认开启；关闭后只在右下角提示，不再跳页\n3. 同一版本只提醒一次，点「忽略」后不再反复弹出\n4. 修复更新清单未随版本号同步、导致检查更新始终显示「已是最新版本」的问题\n"
 }
