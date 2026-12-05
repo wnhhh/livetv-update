@@ -120,6 +120,25 @@ class IptvRepository(private val source: IptvSource) :
         }
 
     /**
+     * 只读本地缓存，不判断是否过期
+     *
+     * 给「先用旧数据点亮界面、再后台更新」用：缓存过期时不必让用户对着加载遮罩
+     * 干等一次网络请求，尤其直播源有多个回退通道，最坏情况要等十几秒。
+     */
+    suspend fun getCachedChannelGroupList(): ChannelGroupList? =
+        runCatching {
+            getCacheData()?.takeIf { it.isNotBlank() }?.let { decode(it) }
+        }.onFailure {
+            log.w("读取直播源缓存失败：${it.message}")
+        }.getOrNull()
+
+    /**
+     * 强制刷新直播源（忽略缓存有效期），成功后写回缓存
+     */
+    suspend fun refreshChannelGroupList(): ChannelGroupList =
+        decode(getOrRefresh({ _, _ -> true }) { refresh { transform(it) } })
+
+    /**
      * 获取直播源分组列表
      */
     suspend fun getChannelGroupList(cacheTime: Long): ChannelGroupList {

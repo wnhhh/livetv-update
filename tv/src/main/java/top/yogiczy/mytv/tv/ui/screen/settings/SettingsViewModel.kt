@@ -113,6 +113,15 @@ class SettingsViewModel : ViewModel() {
             afterSetWhenCloudSyncAutoPull()
         }
 
+    private var _iptvSourceAutoRefresh by mutableStateOf(true)
+    var iptvSourceAutoRefresh: Boolean
+        get() = _iptvSourceAutoRefresh
+        set(value) {
+            _iptvSourceAutoRefresh = value
+            Configs.iptvSourceAutoRefresh = value
+            afterSetWhenCloudSyncAutoPull()
+        }
+
     private var _iptvSourceCurrent by mutableStateOf(IptvSource())
     var iptvSourceCurrent: IptvSource
         get() = _iptvSourceCurrent
@@ -632,6 +641,7 @@ class SettingsViewModel : ViewModel() {
         _debugShowVideoPlayerMetadata = Configs.debugShowVideoPlayerMetadata
         _debugShowLayoutGrids = Configs.debugShowLayoutGrids
         _iptvSourceCacheTime = Configs.iptvSourceCacheTime
+        _iptvSourceAutoRefresh = Configs.iptvSourceAutoRefresh
         _iptvSourceCurrent = Configs.iptvSourceCurrent
         _iptvSourceList = Configs.iptvSourceList
         _iptvChannelGroupHiddenList = Configs.iptvChannelGroupHiddenList

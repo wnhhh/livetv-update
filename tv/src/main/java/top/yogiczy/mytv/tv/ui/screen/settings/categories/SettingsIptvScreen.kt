@@ -79,6 +79,25 @@ fun SettingsIptvScreen(
         }
 
         item {
+            val autoRefresh = settingsViewModel.iptvSourceAutoRefresh
+
+            SettingsListItem(
+                headlineContent = "自动刷新直播源",
+                supportingContent = if (autoRefresh) {
+                    "缓存过期后后台静默更新，打开软件不用等"
+                } else {
+                    "仅在缓存过期后、下次启动时更新"
+                },
+                trailingContent = {
+                    Switch(autoRefresh, null)
+                },
+                onSelect = {
+                    settingsViewModel.iptvSourceAutoRefresh = !autoRefresh
+                },
+            )
+        }
+
+        item {
             val allCount = channelGroupListProvider().size
             val hiddenCount = settingsViewModel.iptvChannelGroupHiddenList.size
 

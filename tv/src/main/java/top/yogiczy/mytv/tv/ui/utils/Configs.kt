@@ -66,6 +66,7 @@ object Configs {
 
         /** 直播源缓存时间（毫秒） */
         IPTV_SOURCE_CACHE_TIME,
+        IPTV_SOURCE_AUTO_REFRESH,
 
         /** 直播源分组隐藏列表 */
         IPTV_CHANNEL_GROUP_HIDDEN_LIST,
@@ -339,6 +340,11 @@ object Configs {
     var iptvSourceCacheTime: Long
         get() = SP.getLong(KEY.IPTV_SOURCE_CACHE_TIME.name, Constants.IPTV_SOURCE_CACHE_TIME)
         set(value) = SP.putLong(KEY.IPTV_SOURCE_CACHE_TIME.name, value)
+
+    /** 自动刷新直播源：缓存过期后在后台静默更新，不阻塞首屏 */
+    var iptvSourceAutoRefresh: Boolean
+        get() = SP.getBoolean(KEY.IPTV_SOURCE_AUTO_REFRESH.name, true)
+        set(value) = SP.putBoolean(KEY.IPTV_SOURCE_AUTO_REFRESH.name, value)
 
     /** 直播源分组隐藏列表 */
     var iptvChannelGroupHiddenList: Set<String>
@@ -772,6 +778,7 @@ object Configs {
             debugShowVideoPlayerMetadata = debugShowVideoPlayerMetadata,
             debugShowLayoutGrids = debugShowLayoutGrids,
             iptvSourceCacheTime = iptvSourceCacheTime,
+            iptvSourceAutoRefresh = iptvSourceAutoRefresh,
             iptvSourceCurrent = iptvSourceCurrent,
             iptvSourceList = iptvSourceList,
             iptvChannelGroupHiddenList = iptvChannelGroupHiddenList,
@@ -842,6 +849,7 @@ object Configs {
         configs.debugShowVideoPlayerMetadata?.let { debugShowVideoPlayerMetadata = it }
         configs.debugShowLayoutGrids?.let { debugShowLayoutGrids = it }
         configs.iptvSourceCacheTime?.let { iptvSourceCacheTime = it }
+        configs.iptvSourceAutoRefresh?.let { iptvSourceAutoRefresh = it }
         configs.iptvSourceCurrent?.let { iptvSourceCurrent = it }
         configs.iptvSourceList?.let { iptvSourceList = it }
         configs.iptvChannelGroupHiddenList?.let { iptvChannelGroupHiddenList = it }
@@ -913,6 +921,7 @@ object Configs {
         val debugShowVideoPlayerMetadata: Boolean? = null,
         val debugShowLayoutGrids: Boolean? = null,
         val iptvSourceCacheTime: Long? = null,
+        val iptvSourceAutoRefresh: Boolean? = null,
         val iptvSourceCurrent: IptvSource? = null,
         val iptvSourceList: IptvSourceList? = null,
         val iptvChannelGroupHiddenList: Set<String>? = null,

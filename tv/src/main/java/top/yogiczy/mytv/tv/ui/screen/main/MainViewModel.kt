@@ -58,6 +58,49 @@ class MainViewModel : ViewModel() {
             _lastJob?.join()
             refreshOtherIptvSource()
         }
+        startAutoRefreshLoop()
+    }
+
+    /**
+     * 定时静默刷新直播源
+     *
+     * 电视常年不关机，只靠「启动时判断缓存是否过期」是不够的：
+     * 一直开着不动的机器，列表永远不会更新。
+     *
+     * 间隔取「直播源缓存时间」，每分钟核对一次设置，改了能很快生效；
+     * 设成「不缓存」或「永久」时不启用定时刷新。
+     */
+    private fun startAutoRefreshLoop() {
+        viewModelScope.launch {
+            var elapsed = 0L
+
+            while (true) {
+                delay(60_000)
+                elapsed += 60_000
+
+                val interval = Configs.iptvSourceCacheTime
+                if (interval <= 0L || interval == Long.MAX_VALUE) {
+                    elapsed = 0
+                    continue
+                }
+                if (elapsed < interval) continue
+                elapsed = 0
+
+                if (!Configs.iptvSourceAutoRefresh) continue
+                if (_uiState.value !is MainUiState.Ready) continue
+
+                log.i("定时刷新直播源开始")
+                runCatching {
+                    IptvRepository(Configs.iptvSourceCurrent).refreshChannelGroupList()
+                }.onSuccess { fresh ->
+                    log.i("定时刷新直播源成功（${fresh.sumOf { it.channelList.size }}个频道）")
+                    publishChannelGroupList(fresh, silent = true)
+                    mergeEpgMetadata()
+                }.onFailure {
+                    log.w("定时刷新直播源失败，继续使用当前列表：${it.message}")
+                }
+            }
+        }
     }
 
     fun init(forceRefresh: Boolean = false) {
@@ -90,13 +133,42 @@ class MainViewModel : ViewModel() {
     }
 
     private suspend fun refreshChannel() {
+        val repository = IptvRepository(Configs.iptvSourceCurrent)
+
+        // 缓存优先：有缓存就先把界面点亮，缓存是否过期都不再阻塞首屏。
+        // 过期后改由后台静默刷新，成功才替换列表，正在播放的频道不会被打断。
+        // 「不缓存」设置下仍走下面的阻塞流程，尊重用户要每次拿最新的意图。
+        val cached = repository.getCachedChannelGroupList()
+        if (cached != null && cached.isNotEmpty() && Configs.iptvSourceCacheTime > 0L) {
+            log.i("使用本地缓存进入（${cached.sumOf { it.channelList.size }}个频道）")
+            publishChannelGroupList(cached)
+
+            if (!isIptvCacheExpired(repository)) return
+
+            log.i("直播源缓存已过期，改为后台静默刷新")
+            val sourceName = Configs.iptvSourceCurrent.name
+            viewModelScope.launch {
+                runCatching { repository.refreshChannelGroupList() }
+                    .onSuccess { fresh ->
+                        // 刷新期间用户可能切了直播源或点了重载，旧源的结果直接丢掉
+                        if (Configs.iptvSourceCurrent.name != sourceName) return@onSuccess
+
+                        log.i("后台刷新直播源成功（${fresh.sumOf { it.channelList.size }}个频道）")
+                        publishChannelGroupList(fresh, silent = true)
+                        mergeEpgMetadata()
+                    }
+                    .onFailure {
+                        log.w("后台刷新直播源失败，继续使用缓存：${it.message}")
+                    }
+            }
+            return
+        }
+
+        // 没有任何缓存（首次安装或刚清过缓存）：只能等这一次网络
         _uiState.value = MainUiState.Loading("加载直播源")
 
         flow {
-            emit(
-                IptvRepository(Configs.iptvSourceCurrent)
-                    .getChannelGroupList(Configs.iptvSourceCacheTime)
-            )
+            emit(repository.getChannelGroupList(Configs.iptvSourceCacheTime))
         }
             .retryWhen { e, attempt ->
                 if (attempt >= Constants.NETWORK_RETRY_COUNT) return@retryWhen false
@@ -110,27 +182,49 @@ class MainViewModel : ViewModel() {
             .catch {
                 _uiState.value = MainUiState.Error(it.message)
             }
-            .map { mergeSimilarChannel(it) }
-            .map { hybridChannel(it) }
-            .map { groupList ->
-                _uiState.value = MainUiState.Ready(
-                    channelGroupList = groupList,
-                    filteredChannelGroupList = withContext(Dispatchers.Default) {
-                        ChannelGroupList(groupList.filter { it.name !in Configs.iptvChannelGroupHiddenList })
-                            .withMetadata()
-                    }
-                )
-                groupList
-            }
-            .map { refreshChannelFavoriteList(Configs.iptvSourceCurrent, it) }
-            .collect()
+            .collect { publishChannelGroupList(it) }
     }
 
-    private suspend fun mergeSimilarChannel(channelGroupList: ChannelGroupList): ChannelGroupList =
+    /** 缓存是否已过期：本地源视为永不过期 */
+    private fun isIptvCacheExpired(repository: IptvRepository): Boolean {
+        if (Configs.iptvSourceCurrent.isLocal) return false
+
+        val cacheTime = Configs.iptvSourceCacheTime
+        return when {
+            cacheTime <= 0L -> true                 // 设为「不缓存」
+            cacheTime == Long.MAX_VALUE -> false    // 设为「永久」
+            else -> System.currentTimeMillis() - repository.lastModified() >= cacheTime
+        }
+    }
+
+    /**
+     * 把一份原始频道列表加工后发布到界面
+     *
+     * @param silent 后台刷新时为 true：不把界面切回加载态，避免看到遮罩闪一下
+     */
+    private suspend fun publishChannelGroupList(raw: ChannelGroupList, silent: Boolean = false) {
+        val merged = mergeSimilarChannel(raw, silent)
+        val hybrid = hybridChannel(merged, silent)
+
+        _uiState.value = MainUiState.Ready(
+            channelGroupList = hybrid,
+            filteredChannelGroupList = withContext(Dispatchers.Default) {
+                ChannelGroupList(hybrid.filter { it.name !in Configs.iptvChannelGroupHiddenList })
+                    .withMetadata()
+            },
+        )
+
+        refreshChannelFavoriteList(Configs.iptvSourceCurrent, hybrid)
+    }
+
+    private suspend fun mergeSimilarChannel(
+        channelGroupList: ChannelGroupList,
+        silent: Boolean = false,
+    ): ChannelGroupList =
         withContext(Dispatchers.Default) {
             if (!Configs.iptvSimilarChannelMerge) return@withContext channelGroupList
 
-            _uiState.value = MainUiState.Loading("合并相似频道")
+            if (!silent) _uiState.value = MainUiState.Loading("合并相似频道")
 
             return@withContext ChannelGroupList(channelGroupList.map { group ->
                 group.copy(
@@ -162,9 +256,12 @@ class MainViewModel : ViewModel() {
             })
         }
 
-    private suspend fun hybridChannel(channelGroupList: ChannelGroupList) =
+    private suspend fun hybridChannel(
+        channelGroupList: ChannelGroupList,
+        silent: Boolean = false,
+    ) =
         withContext(Dispatchers.Default) {
-            if (Configs.iptvHybridMode != Configs.IptvHybridMode.DISABLE) {
+            if (!silent && Configs.iptvHybridMode != Configs.IptvHybridMode.DISABLE) {
                 _uiState.value = MainUiState.Loading("混合直播源")
             }
 
