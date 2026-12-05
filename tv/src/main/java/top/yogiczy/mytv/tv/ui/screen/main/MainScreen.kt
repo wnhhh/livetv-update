@@ -2,6 +2,7 @@ package top.yogiczy.mytv.tv.ui.screen.main
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -130,10 +131,19 @@ fun MainScreen(
             settingsViewModel.appLastLatestVersion = updateViewModel.latestRelease.version
             if (settingsViewModel.updateForceRemind) {
                 navController.navigateSingleTop(Screens.Update())
-            } else {
-                if (quiet) Snackbar.show("发现新版本: v${updateViewModel.latestRelease.version}")
+            } else if (quiet) {
+                // 电视上 Snackbar 不可聚焦，光弹消息用户按不到，要写明入口
+                Snackbar.show("发现新版本 v${updateViewModel.latestRelease.version}，设置 → 更新 可升级")
             }
         }
+    }
+
+    // 启动后静默检查一次更新。
+    // 等主界面就绪再查：加载页在 Ready 时会自己跳转，提前跳更新页会被它覆盖掉。
+    // 同一版本只提醒一次（appLastLatestVersion），不会每次开机都烦人。
+    LaunchedEffect(uiState is MainUiState.Ready) {
+        if (uiState !is MainUiState.Ready) return@LaunchedEffect
+        checkUpdate(quiet = true)
     }
 
     fun reload() {

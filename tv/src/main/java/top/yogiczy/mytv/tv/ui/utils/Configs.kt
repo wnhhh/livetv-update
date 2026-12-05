@@ -557,7 +557,9 @@ object Configs {
     /** ==================== 更新 ==================== */
     /** 更新强提醒 */
     var updateForceRemind: Boolean
-        get() = SP.getBoolean(KEY.UPDATE_FORCE_REMIND.name, false)
+        // 默认开：电视端 Snackbar 无法聚焦，只弹消息等于没提醒。
+        // 更新页有「忽略」按钮，且同一版本只弹一次，不会反复打扰。
+        get() = SP.getBoolean(KEY.UPDATE_FORCE_REMIND.name, true)
         set(value) = SP.putBoolean(KEY.UPDATE_FORCE_REMIND.name, value)
 
     /** 更新通道 */
