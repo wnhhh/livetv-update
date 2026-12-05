@@ -64,6 +64,7 @@ fun SettingsScreen(
     settingsViewModel: SettingsViewModel = settingsVM,
     onCheckUpdate: () -> Unit = {},
     onReload: () -> Unit = {},
+    onRefreshEpg: suspend () -> Result<String> = { Result.failure(IllegalStateException("当前环境不支持手动更新节目单")) },
     onBackPressed: () -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -119,6 +120,7 @@ fun SettingsScreen(
                         toEpgRefreshTimeThresholdScreen = {
                             navController.navigateSingleTop(SettingsSubCategories.EPG_REFRESH_TIME_THRESHOLD.name)
                         },
+                        onRefreshEpg = onRefreshEpg,
                         onBackPressed = { navController.navigateUp() },
                     )
                 }

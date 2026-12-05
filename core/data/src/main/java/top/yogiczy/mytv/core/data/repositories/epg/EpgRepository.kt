@@ -3,6 +3,7 @@ package top.yogiczy.mytv.core.data.repositories.epg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import top.yogiczy.mytv.core.data.entities.epg.Epg
 import top.yogiczy.mytv.core.data.entities.epg.EpgList
 import top.yogiczy.mytv.core.data.entities.epgsource.EpgSource
 import top.yogiczy.mytv.core.data.network.HttpException
@@ -23,19 +24,56 @@ class EpgRepository(private val source: EpgSource) :
     FileCacheRepository(source.cacheFileName("json")) {
 
     private val log = Logger.create("EpgRepository")
-    private val epgXmlRepository = EpgXmlRepository(source)
 
     private fun isExpired(lastModified: Long): Boolean {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         return dateFormat.format(System.currentTimeMillis()) != dateFormat.format(lastModified)
     }
 
+    /**
+     * 依次获取主源与附加源，合并为一个节目单列表
+     * 排在前面的源优先（同名频道以先出现的为准）
+     *
+     * mirrors 为 true 时视为备用通道：只要有一个地址成功就停止，
+     * 避免同一份内容被重复下载（1.8MB × 3 通道会白白多等一分多钟）。
+     */
     private suspend fun refresh(): String {
-        val xml = epgXmlRepository.getXml()
-        val epgList = EpgParser.fromXml(xml)
-        if (epgList.isEmpty()) throw Exception("获取节目单为空")
+        val urls = (listOf(source.url) + source.extraUrls)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
 
-        return Globals.json.encodeToString(epgList)
+        val epgList = mutableListOf<Epg>()
+        var lastException: Exception? = null
+
+        for ((index, url) in urls.withIndex()) {
+            try {
+                val xml = EpgXmlRepository(
+                    source.cacheFileName("xml", index, url),
+                    source.name,
+                    url,
+                ).getXml()
+
+                val list = EpgParser.fromXml(xml)
+                log.i("节目单源 ${index + 1}/${urls.size} 获取成功（${source.name}）：${list.size}个频道")
+
+                // 同一频道在多个源出现时，以先出现的源为准
+                val existsNames = epgList.flatMap { it.channelList }.toHashSet()
+                epgList += list.filter { epg -> epg.channelList.none { it in existsNames } }
+
+                if (source.mirrors && epgList.isNotEmpty()) {
+                    log.i("镜像模式：第 ${index + 1} 个通道已取得完整节目单，跳过剩余通道")
+                    break
+                }
+            } catch (ex: Exception) {
+                log.e("节目单源 ${index + 1}/${urls.size} 获取失败：$url", ex)
+                lastException = ex
+            }
+        }
+
+        if (epgList.isEmpty()) throw (lastException ?: Exception("获取节目单为空"))
+
+        return Globals.json.encodeToString(EpgList(epgList))
     }
 
     /**
@@ -55,7 +93,12 @@ class EpgRepository(private val source: EpgSource) :
     }
 
     override suspend fun clearCache() {
-        epgXmlRepository.clearCache()
+        withContext(Dispatchers.IO) {
+            val prefix = "epg_source_${source.hashCode().toUInt().toString(16)}"
+            EpgSource.cacheDir.listFiles()
+                ?.filter { it.name.startsWith(prefix) }
+                ?.forEach { it.delete() }
+        }
         super.clearCache()
     }
 
@@ -69,28 +112,31 @@ class EpgRepository(private val source: EpgSource) :
 /**
  * 节目单xml获取
  */
-private class EpgXmlRepository(private val source: EpgSource) :
-    FileCacheRepository(source.cacheFileName("xml")) {
+private class EpgXmlRepository(
+    cacheFileName: String,
+    private val sourceName: String,
+    private val sourceUrl: String,
+) : FileCacheRepository(cacheFileName) {
 
     private val log = Logger.create("EpgXmlRepository")
 
     suspend fun getXml(): InputStream {
         return getOrRefreshInputStream(0) {
-            log.i("开始获取节目单（${source.name}）xml: ${source.url}")
+            log.i("开始获取节目单（$sourceName）xml: $sourceUrl")
 
             try {
                 val t = measureTimedValue {
-                    source.url.request { response, request ->
+                    sourceUrl.request { response, request ->
                         val fetcher =
                             EpgFetcher.instances.first { it.isSupport(request.url.toString()) }
                         fetcher.fetch(response.body!!)
                     }
                 }
-                log.i("获取节目单（${source.name}）xml成功", null, t.duration)
+                log.i("获取节目单（$sourceName）xml成功", null, t.duration)
 
                 t.value
             } catch (ex: Exception) {
-                log.e("获取节目单（${source.name}）xml失败", ex)
+                log.e("获取节目单（$sourceName）xml失败", ex)
                 throw HttpException("获取节目单xml失败，请检查网络连接", ex)
             }
         }

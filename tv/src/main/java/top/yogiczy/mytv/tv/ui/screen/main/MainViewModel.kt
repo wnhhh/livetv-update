@@ -39,6 +39,7 @@ import top.yogiczy.mytv.tv.ui.material.Snackbar
 import top.yogiczy.mytv.tv.ui.material.SnackbarType
 import top.yogiczy.mytv.tv.ui.utils.Configs
 import java.util.Calendar
+import kotlin.time.measureTimedValue
 
 class MainViewModel : ViewModel() {
     private val log = Logger.create("MainViewModel")
@@ -210,19 +211,7 @@ class MainViewModel : ViewModel() {
             val channelGroupList = (_uiState.value as MainUiState.Ready).channelGroupList
 
             flow {
-                val epgSource = Configs.epgSourceFollowIptv
-                    .takeIf { it }
-                    ?.let {
-                        val iptvRepository = IptvRepository(Configs.iptvSourceCurrent)
-                        iptvRepository.getEpgUrl()?.let { epgUrl ->
-                            EpgSource(
-                                name = Configs.iptvSourceCurrent.name,
-                                url = epgUrl,
-                            )
-                        }
-                    } ?: Configs.epgSourceCurrent
-
-                emit(EpgRepository(epgSource).getEpgList())
+                emit(EpgRepository(resolveEpgSource()).getEpgList())
             }
                 .retryWhen { e, attempt ->
                     if (attempt >= Constants.NETWORK_RETRY_COUNT) return@retryWhen false
@@ -247,6 +236,87 @@ class MainViewModel : ViewModel() {
                     _uiState.value = (_uiState.value as MainUiState.Ready).copy(epgList = epgList)
                 }
                 .collect()
+        }
+    }
+
+    /**
+     * 解析本次应使用的节目单来源
+     *
+     * 跟随直播源时优先使用直播源中定义的节目单地址
+     */
+    private suspend fun resolveEpgSource(): EpgSource {
+        if (Configs.epgSourceFollowIptv) {
+            IptvRepository(Configs.iptvSourceCurrent).getEpgUrl()?.let { epgUrl ->
+                return EpgSource(
+                    name = Configs.iptvSourceCurrent.name,
+                    url = epgUrl,
+                )
+            }
+        }
+
+        return Configs.epgSourceCurrent
+    }
+
+    /**
+     * 手动更新节目单
+     *
+     * 和自动刷新的区别：
+     * 1. 不看「刷新时间阈值」，什么时候点什么时候拉
+     * 2. 先清掉本地 xml/json 缓存，保证走的是一定是网络而不是旧缓存
+     * 3. 拉完直接刷新界面上的节目单，不用退出设置页
+     *
+     * @return 成功时返回给用户看的统计文本，失败时返回异常
+     */
+    suspend fun refreshEpgManually(): Result<String> {
+        if (!Configs.epgEnable) {
+            return Result.failure(IllegalStateException("节目单未启用，请先打开「节目单启用」"))
+        }
+
+        val uiState = _uiState.value as? MainUiState.Ready
+            ?: return Result.failure(IllegalStateException("直播源还没加载完，请稍后再试"))
+
+        return runCatching {
+            val epgSource = resolveEpgSource()
+            log.i("手动更新节目单（${epgSource.name}）开始")
+
+            val repository = EpgRepository(epgSource)
+            repository.clearCache()
+            EpgList.clearCache()
+
+            val timed = measureTimedValue {
+                var epgList: EpgList? = null
+                var lastException: Exception? = null
+
+                for (attempt in 0..Constants.NETWORK_RETRY_COUNT) {
+                    if (attempt > 0) delay(Constants.NETWORK_RETRY_INTERVAL)
+
+                    try {
+                        epgList = repository.getEpgList()
+                        break
+                    } catch (ex: Exception) {
+                        lastException = ex
+                        log.w("手动更新节目单第${attempt + 1}次失败：${ex.message}")
+                    }
+                }
+
+                epgList ?: throw (lastException ?: Exception("获取节目单失败"))
+            }
+
+            val filteredChannels =
+                (uiState.channelGroupList.channelList + Configs.iptvChannelFavoriteList.map { it.channel }).map { it.epgName }
+
+            val epgList = withContext(Dispatchers.Default) {
+                EpgList(timed.value.filter { epg -> epg.channelList.any { it in filteredChannels } })
+            }
+
+            (_uiState.value as? MainUiState.Ready)?.let {
+                _uiState.value = it.copy(epgList = epgList)
+            }
+
+            val seconds = timed.duration.inWholeSeconds
+            log.i("手动更新节目单完成：${epgList.size}个频道，${epgList.sumOf { it.programmeList.size }}个节目，耗时${seconds}秒")
+
+            "节目单已更新：${epgList.size}个频道 / ${epgList.sumOf { it.programmeList.size }}个节目，耗时${seconds}秒"
         }
     }
 

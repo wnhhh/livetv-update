@@ -417,9 +417,33 @@ object Configs {
 
     /** 当前节目单来源 */
     var epgSourceCurrent: EpgSource
-        get() = Globals.json.decodeFromString(SP.getString(KEY.EPG_SOURCE_CURRENT.name, "")
-            .ifBlank { Globals.json.encodeToString(Constants.EPG_SOURCE_LIST.first()) })
+        get() {
+            val stored = SP.getString(KEY.EPG_SOURCE_CURRENT.name, "")
+                .ifBlank { Globals.json.encodeToString(Constants.EPG_SOURCE_LIST.first()) }
+            return migrateBuiltinEpgSource(Globals.json.decodeFromString(stored))
+        }
         set(value) = SP.putString(KEY.EPG_SOURCE_CURRENT.name, Globals.json.encodeToString(value))
+
+    /**
+     * 内置节目单源的通道升级
+     *
+     * 选中项是整对象序列化存进 SP 的，换了内置源的地址后老用户仍会沿用旧快照
+     * （3.3.31 之前默认的 fastly 节点在 1.8MB 上只有 69KB/s）。
+     * 这里按 URL 命中 Constants.LEGACY_EPG_AGGREGATED_URLS 就把配置换成新的内置源，
+     * 用户自己添加/填写的源不匹配，原样返回。
+     */
+    private fun migrateBuiltinEpgSource(source: EpgSource): EpgSource {
+        val builtin = Constants.EPG_SOURCE_LIST.first()
+        val isLegacyBuiltin = source.url.trim() in Constants.LEGACY_EPG_AGGREGATED_URLS ||
+            source.name == builtin.name
+        if (!isLegacyBuiltin) return source
+
+        // 顺手写回，避免每次读都走一遍判断
+        runCatching {
+            SP.putString(KEY.EPG_SOURCE_CURRENT.name, Globals.json.encodeToString(builtin))
+        }
+        return builtin
+    }
 
     /** 节目单来源列表 */
     var epgSourceList: EpgSourceList

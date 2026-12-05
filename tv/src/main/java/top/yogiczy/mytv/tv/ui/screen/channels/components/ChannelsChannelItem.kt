@@ -47,6 +47,7 @@ import top.yogiczy.mytv.core.data.entities.channel.Channel
 import top.yogiczy.mytv.core.data.entities.epg.EpgList
 import top.yogiczy.mytv.core.data.entities.epg.EpgProgramme.Companion.progress
 import top.yogiczy.mytv.core.data.entities.epg.EpgProgrammeRecent
+import top.yogiczy.mytv.core.data.utils.Constants
 import top.yogiczy.mytv.core.util.utils.M3u8AnalysisUtil
 import top.yogiczy.mytv.core.util.utils.isIPv6
 import top.yogiczy.mytv.core.util.utils.urlHost
@@ -193,28 +194,53 @@ fun ChannelsChannelItemLogo(
     placeholder: @Composable () -> Unit = {},
 ) {
     val channel = channelProvider()
+    val vm = settingsVM
+    val provider = vm.iptvChannelLogoProvider
+    val override = vm.iptvChannelLogoOverride
 
-    val logo = if (settingsVM.iptvChannelLogoOverride || channel.logo.isNullOrBlank()) {
-        settingsVM.iptvChannelLogoProvider
-            .replace("{name}", channel.epgName)
-            .replace("{name|lowercase}", channel.epgName.lowercase())
-            .replace("{name|uppercase}", channel.epgName.uppercase())
-    } else channel.logo
+    // 台标候选地址：先按设置里的模板展开（可配置多个，用逗号分隔），再退回频道自带的 logo
+    val logoUrls = remember(channel.epgName, channel.logo, provider, override) {
+        val byProvider = if (override || channel.logo.isNullOrBlank()) {
+            Constants.buildChannelLogoUrls(provider, channel.epgName)
+        } else {
+            emptyList()
+        }
+        val own = channel.logo?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
+        (own + byProvider).distinct()
+    }
+
+    LogoWithFallback(
+        modifier = modifier,
+        urlsProvider = { logoUrls },
+        placeholder = placeholder,
+    )
+}
+
+/**
+ * 依次尝试候选地址，前一个加载失败时自动换下一个，全部失败才显示占位
+ */
+@Composable
+private fun LogoWithFallback(
+    modifier: Modifier = Modifier,
+    urlsProvider: () -> List<String>,
+    placeholder: @Composable () -> Unit = {},
+) {
+    val urls = urlsProvider()
+    var index by remember(urls) { mutableStateOf(0) }
+
+    if (urls.isEmpty() || index >= urls.size) {
+        placeholder()
+        return
+    }
 
     SubcomposeAsyncImage(
         modifier = modifier,
-        model = logo,
+        model = urls[index],
         contentDescription = null,
         loading = { placeholder() },
         error = {
-            if (channel.logo != null) {
-                SubcomposeAsyncImage(
-                    model = channel.logo,
-                    contentDescription = null,
-                    loading = { placeholder() },
-                    error = { placeholder() },
-                )
-            } else placeholder()
+            LaunchedEffect(index) { index += 1 }
+            placeholder()
         },
     )
 }

@@ -45,13 +45,134 @@ object Constants {
     const val IPTV_SOURCE_CACHE_TIME = 1000 * 60 * 60 * 6L // 6小时
 
     /**
+     * 聚合节目单（GitHub 自动发布）
+     *
+     * 111.228.23.40 上的聚合器把 loc.cc + epg.pw(CN/HK/TW) + 市级台合并成一份标准 XMLTV，
+     * 每天 04:20 / 10:20 / 16:20 / 22:20 生成，04:35 / 10:35 / 16:35 / 22:35 推到
+     * GitHub 仓库 wnhhh/epg（单 commit，force push，不堆历史）。
+     *
+     * 默认走 jsDelivr 的 gcore 节点（即 GitHub 加速 CDN），注意它对分支引用
+     * 有约 12 小时缓存；App 本身每天只刷新一次节目单，影响不大。
+     * 备用依次是 gh-proxy 加速代理、jsDelivr 的 testingcf 节点、自建直连，
+     * 四者内容完全一致（MD5 相同），只在上一通道报错时才会往下试
+     * （EpgSource.mirrors = true，见 Constants.EPG_SOURCE_LIST）。
+     *
+     * 2026-12-05 19:00 外网实测同 1.8MB 文件，各节点差异极大：
+     *   gcore.jsdelivr    3.7 ~ 4.0s   ← 默认
+     *   testingcf.jsdelivr 3.4 ~ 4.6s
+     *   gh-proxy.com      16 ~ 75s（波动大，文件越大越慢）
+     *   fastly.jsdelivr   23 ~ 27s（小文件测试曾最快，大文件被限速）
+     * 结论：别用 258KB 的小文件挑 CDN，限速策略在大文件上完全不同。
+     *
+     * raw.githubusercontent.com 在国内多数网络不可达，不要直接填。
+     */
+    const val EPG_AGGREGATED_URL =
+        "https://gcore.jsdelivr.net/gh/wnhhh/epg@main/epg.xml.gz"
+
+    /** 备用 1：gh-proxy 加速代理 */
+    const val EPG_AGGREGATED_URL_BACKUP =
+        "https://gh-proxy.com/raw.githubusercontent.com/wnhhh/epg/main/epg.xml.gz"
+
+    /** 备用 2：jsDelivr testingcf 节点（与 gcore 不同骨干，gcore 抽风时可用） */
+    const val EPG_AGGREGATED_URL_BACKUP2 =
+        "https://testingcf.jsdelivr.net/gh/wnhhh/epg@main/epg.xml.gz"
+
+    /**
+     * 历届内置默认地址（含被替换掉的通道）
+     *
+     * 用户在设置里选中的源是整对象序列化存进 SP 的，改常量不会影响已经存下的快照。
+     * 升级时按 URL 命中这里把老配置换成本次内置源，用户自建的源不受影响。
+     */
+    val LEGACY_EPG_AGGREGATED_URLS = setOf(
+        // 3.3.29 ~ 3.3.31：fastly 节点（小文件测速误导，1.8MB 时被限速到 69KB/s）
+        "https://fastly.jsdelivr.net/gh/wnhhh/epg@main/epg.xml.gz",
+    )
+
+    /**
+     * 聚合节目单（自建直连，同一份内容）
+     *
+     * 云服务器直接吐文件，没有 CDN 缓存，实测 1.8MB / 5s。CDN 抽风时切到这个。
+     */
+    const val EPG_AGGREGATED_URL_SELF = "http://111.228.23.40:18086/epg.xml.gz"
+
+    /**
+     * 市级台补充节目单（自建服务）
+     *
+     * 公开 EPG 源不收录的市级台，由 111.228.23.40 上的抓取服务每天 04:10 从电视猫生成，
+     * 输出标准 XMLTV，字段与其它源一致。已包含在聚合节目单里，这里保留单源方便排查。
+     */
+    const val CITY_EPG_URL = "http://111.228.23.40:18086/city.xml"
+
+    /**
      * 节目单来源
+     *
+     * 原默认 live.fanmingming.com/e.xml 已不可用（连接超时），改为下列实测可用的源。
+     * 列表第一项为默认来源，用户可在「设置 → 节目单 → 节目单来源」里切换或自行添加。
+     *
+     * 2026-12-05 起默认走自建聚合服务：公开源（loc.cc + epg.pw）与市级台在服务器端
+     * 合并成一份 XMLTV，客户端只请求一个地址，不用再自己拉 5 个源、解压 60MB。
+     * 成品同时发布到 GitHub（wnhhh/epg），每天 4 次；见 EPG_AGGREGATED_URL。
+     *
+     * 2026-12-05 实测（聚合源对一个 2900 条直播源的匹配结果）
+     *   卫视 40/40、香港 12/12、台湾 19/20、央视 44/49、数字付费 10/10、体育 15/18、少儿 12/16
+     *   剩下的缺口是县级台（公开渠道无排期）和境外频道，与源本身无关。
+     *
+     * 说明：再叠加第三方聚合源（peterhchina、老白菜、laobaiepg 港澳台专线）实测没有任何增量，
+     * 公开数据源已到天花板。县级台（上虞、嵊州、龙游、句容等）需要运营商内网 EPG。
+     *
+     * 注意：节目单抓取器按文件头（gzip 魔数）与 URL 后缀共同判断压缩格式，
+     * 因此 epg.cdn.loc.cc/xml 这种「地址不带 .gz、内容其实是 gzip」的源也能正确解压。
      */
     val EPG_SOURCE_LIST = EpgSourceList(
         listOf(
             EpgSource(
-                name = "默认节目单 fanmingming",
-                url = "https://live.fanmingming.com/e.xml",
+                name = "聚合节目单（推荐·GitHub 加速）",
+                url = EPG_AGGREGATED_URL,
+                // 四个通道是同一份文件的镜像，按台名去重后不会出现重复节目。
+                // mirrors = true 表示「失败才往下试」：命中第一个通道就停，
+                // 否则同一份 1.8MB 会被串行下载四遍，白等一分多钟。
+                // 顺序按实测速度排：gcore 3.7s → gh-proxy 16s → testingcf 4s → 自建 5s
+                extraUrls = listOf(
+                    EPG_AGGREGATED_URL_BACKUP,
+                    EPG_AGGREGATED_URL_BACKUP2,
+                    EPG_AGGREGATED_URL_SELF,
+                ),
+                mirrors = true,
+            ),
+            EpgSource(
+                name = "聚合节目单（自建直连·实时）",
+                url = EPG_AGGREGATED_URL_SELF,
+            ),
+            EpgSource(
+                name = "直连合并（备用·不依赖自建服务）",
+                url = "https://epg.cdn.loc.cc/xml",
+                extraUrls = listOf(
+                    "https://epg.pw/xmltv/epg_CN.xml.gz",
+                    "https://epg.pw/xmltv/epg_HK.xml.gz",
+                    "https://epg.pw/xmltv/epg_TW.xml.gz",
+                    // 市级台补充源：自建服务，每天 04:10 从电视猫抓取（公开源不收录这些频道）
+                    CITY_EPG_URL,
+                ),
+            ),
+            EpgSource(
+                name = "市级台补充（自建·仅市级）",
+                url = CITY_EPG_URL,
+            ),
+            EpgSource(
+                name = "epg.pw 大陆（轻量）",
+                url = "https://epg.pw/xmltv/epg_CN.xml.gz",
+            ),
+            EpgSource(
+                name = "老白菜 大陆（卫视最全）",
+                url = "https://laobaiepg.laobaitv.net/guide.xml.gz",
+            ),
+            EpgSource(
+                name = "老张 51zmt（最轻·央卫）",
+                url = "https://gitee.com/taksssss/tv/raw/main/epg/51zmt.xml.gz",
+            ),
+            EpgSource(
+                name = "ERW（七天回看·体育少儿较全）",
+                url = "https://gitee.com/taksssss/tv/raw/main/epg/erw.xml.gz",
             ),
         )
     )
@@ -70,8 +191,31 @@ object Constants {
      *
      * {name|uppercase} 转成大写
      *
+     * 支持用英文逗号分隔多个模板，按顺序回退：前一个加载失败自动换下一个。
+     * 原默认的 live.fanmingming.com 已停服（连接失败），改为经 GitHub 加速代理取
+     * fanmingming/live 仓库里的台标（实测央视、卫视、港澳台中文台名命中率约 60%~80%，
+     * 单张平均 3 秒）。第三个是直连地址，留着给能直连 GitHub 的网络用。
      */
-    const val CHANNEL_LOGO_PROVIDER = "https://live.fanmingming.com/tv/{name|uppercase}.png"
+    const val CHANNEL_LOGO_PROVIDER =
+        "https://gh-proxy.com/raw.githubusercontent.com/fanmingming/live/main/tv/{name|uppercase}.png," +
+                "https://ghfast.top/raw.githubusercontent.com/fanmingming/live/main/tv/{name|uppercase}.png," +
+                "https://live.fanmingming.com/tv/{name|uppercase}.png"
+
+    /**
+     * 把 [CHANNEL_LOGO_PROVIDER] 模板展开成一组候选地址
+     *
+     * 模板之间用英文逗号分隔，空项会被丢弃。
+     */
+    fun buildChannelLogoUrls(provider: String, channelName: String): List<String> {
+        return provider.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { tpl ->
+                tpl.replace("{name}", channelName)
+                    .replace("{name|lowercase}", channelName.lowercase())
+                    .replace("{name|uppercase}", channelName.uppercase())
+            }
+    }
 
     /**
      * GitHub 加速代理列表，按顺序尝试

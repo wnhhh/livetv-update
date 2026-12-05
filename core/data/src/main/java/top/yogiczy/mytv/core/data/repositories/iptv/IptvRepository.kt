@@ -3,6 +3,7 @@ package top.yogiczy.mytv.core.data.repositories.iptv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import top.yogiczy.mytv.core.data.R
 import top.yogiczy.mytv.core.data.entities.channel.ChannelGroupList
 import top.yogiczy.mytv.core.data.entities.iptvsource.IptvSource
 import top.yogiczy.mytv.core.data.network.HttpException
@@ -10,6 +11,7 @@ import top.yogiczy.mytv.core.data.network.request
 import top.yogiczy.mytv.core.data.repositories.FileCacheRepository
 import top.yogiczy.mytv.core.data.repositories.iptv.parser.IptvParser
 import top.yogiczy.mytv.core.data.repositories.iptv.parser.IptvParser.ChannelItem.Companion.toChannelGroupList
+import top.yogiczy.mytv.core.data.repositories.iptv.parser.TxtIptvParser
 import top.yogiczy.mytv.core.data.utils.Globals
 import top.yogiczy.mytv.core.data.utils.Logger
 import kotlin.time.measureTimedValue
@@ -40,9 +42,10 @@ class IptvRepository(private val source: IptvSource) :
         log.d("开始解析直播源（${source.name}）...")
         return measureTimedValue {
             val list = parser.parse(raw)
+            val merged = mergeExtraChannels(list)
             Globals.json.encodeToString(withContext(Dispatchers.Default) {
-                runCatching { transform(list) }
-                    .getOrDefault(list)
+                runCatching { transform(merged) }
+                    .getOrDefault(merged)
                     .toChannelGroupList()
             })
         }.let {
@@ -50,6 +53,43 @@ class IptvRepository(private val source: IptvSource) :
             it.value
         }
     }
+
+    /**
+     * 合并内置的附加频道（raw/extra_channels.txt）
+     *
+     * 远端直播源里缺的频道（如澳门分组）在本地补齐，不依赖源站更新。
+     * 同名频道以远端源为准，只补远端没有的，避免覆盖源里的多线路配置。
+     */
+    private suspend fun mergeExtraChannels(
+        channelList: List<IptvParser.ChannelItem>,
+    ): List<IptvParser.ChannelItem> {
+        val extras = loadExtraChannels()
+        if (extras.isEmpty()) return channelList
+
+        val existsNames = channelList.map { it.name }.toHashSet()
+        val appendList = extras.filter { it.name !in existsNames }
+
+        if (appendList.isNotEmpty()) {
+            log.i("合并内置附加频道：${appendList.size}个（${appendList.map { it.groupName }.distinct()}）")
+        }
+
+        return channelList + appendList
+    }
+
+    private suspend fun loadExtraChannels(): List<IptvParser.ChannelItem> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val text = Globals.resources
+                    .openRawResource(R.raw.extra_channels)
+                    .bufferedReader()
+                    .use { it.readText() }
+
+                TxtIptvParser().parse(text)
+            }.getOrElse {
+                log.w("加载内置附加频道失败：${it.message}")
+                emptyList()
+            }
+        }
 
     private suspend fun transform(channelList: List<IptvParser.ChannelItem>): List<IptvParser.ChannelItem> =
         withContext(Dispatchers.IO) {

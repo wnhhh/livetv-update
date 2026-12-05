@@ -309,6 +309,7 @@ fun MainScreen(
                     channelGroupListProvider = channelGroupListProvider,
                     onCheckUpdate = { navController.navigateSingleTop(Screens.Update()) },
                     onReload = { reload() },
+                    onRefreshEpg = { mainViewModel.refreshEpgManually() },
                     onBackPressed = { navController.navigateUp() },
                 )
             }
