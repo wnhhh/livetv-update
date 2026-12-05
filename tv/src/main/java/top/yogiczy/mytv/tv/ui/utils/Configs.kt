@@ -170,6 +170,9 @@ object Configs {
         /** 更新通道 */
         UPDATE_CHANNEL,
 
+        /** 后台预下载更新包 */
+        UPDATE_AUTO_PREPARE,
+
         /** ==================== 播放器 ==================== */
         /** 播放器 内核 */
         VIDEO_PLAYER_CORE,
@@ -573,6 +576,17 @@ object Configs {
         get() = SP.getString(KEY.UPDATE_CHANNEL.name, "stable")
         set(value) = SP.putString(KEY.UPDATE_CHANNEL.name, value)
 
+    /**
+     * 后台预下载更新包
+     *
+     * 默认开：国内拉 GitHub 的 17MB 安装包要几十秒到几分钟，
+     * 发现新版本就先在后台下好，用户点「更新」时直接进安装器，不用对着进度条等。
+     * 走的是「检查更新」命中的那条通道，与手动下载一致。
+     */
+    var updateAutoPrepare: Boolean
+        get() = SP.getBoolean(KEY.UPDATE_AUTO_PREPARE.name, true)
+        set(value) = SP.putBoolean(KEY.UPDATE_AUTO_PREPARE.name, value)
+
     /** ==================== 播放器 ==================== */
     /** 播放器 内核 */
     var videoPlayerCore: VideoPlayerCore
@@ -813,6 +827,7 @@ object Configs {
             uiScreenAutoCloseDelay = uiScreenAutoCloseDelay,
             updateForceRemind = updateForceRemind,
             updateChannel = updateChannel,
+            updateAutoPrepare = updateAutoPrepare,
             videoPlayerCore = videoPlayerCore,
             videoPlayerRenderMode = videoPlayerRenderMode,
             videoPlayerUserAgent = videoPlayerUserAgent,
@@ -886,6 +901,7 @@ object Configs {
         configs.uiScreenAutoCloseDelay?.let { uiScreenAutoCloseDelay = it }
         configs.updateForceRemind?.let { updateForceRemind = it }
         configs.updateChannel?.let { updateChannel = it }
+        configs.updateAutoPrepare?.let { updateAutoPrepare = it }
         configs.videoPlayerCore?.let { videoPlayerCore = it }
         configs.videoPlayerRenderMode?.let { videoPlayerRenderMode = it }
         configs.videoPlayerUserAgent?.let { videoPlayerUserAgent = it }
@@ -956,6 +972,7 @@ object Configs {
         val uiScreenAutoCloseDelay: Long? = null,
         val updateForceRemind: Boolean? = null,
         val updateChannel: String? = null,
+        val updateAutoPrepare: Boolean? = null,
         val videoPlayerCore: VideoPlayerCore? = null,
         val videoPlayerRenderMode: VideoPlayerRenderMode? = null,
         val videoPlayerUserAgent: String? = null,

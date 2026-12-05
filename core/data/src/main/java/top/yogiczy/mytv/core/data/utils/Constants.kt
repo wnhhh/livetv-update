@@ -243,11 +243,13 @@ object Constants {
     }
 
     /**
-     * GitHub 加速代理列表，按顺序尝试
+     * GitHub 加速代理列表
      *
-     * 单个代理限流、换域名或挂掉时，自动换下一个，最后再试直连。
-     * 只保留实测可用的（2026-11 实测 gh-proxy/ghfast 返回 200 且支持 releases 附件；
-     * ghproxy.net、ghproxy.cc、gh.llkk.cc、github.moeyy.xyz 均已超时，不要再加回来）。
+     * 只在完全拿不到别的通道时兜底。2026-12-05 实测这两家在国内家宽上：
+     * gh-proxy.com 连接能建立但 12s 零字节，ghfast.top 直接连不上 ——
+     * 它们是「顺序重试」方案里最坑的一环，挂住时只能等满超时，
+     * 所以更新流程已改为并发竞速（见 [buildManifestUrls] / raceText），
+     * 不再靠这里的顺序。
      */
     val GITHUB_PROXIES = listOf(
         "https://gh-proxy.com/",
@@ -260,17 +262,30 @@ object Constants {
     const val GITHUB_PROXY = "https://gh-proxy.com/"
 
     /**
-     * 给原始地址生成一组候选 URL：依次套用各代理，最后附加直连地址兜底
+     * 更新清单 / 安装包的通道
+     *
+     * 2026-12-05 22:00 在国内家宽（本机标称带宽实测 15MB/s）拉 17.7MB 安装包，
+     * 各通道差了两个数量级。这就是「点更新很慢」的全部原因：老流程按顺序重试，
+     * 头一个 gh-proxy 挂住不报错，只能干等超时，最后落到直连 33KB/s。
+     *
+     *   自建 18086（京东云）      375KB/s  ≈ 47s   ← 主通道，实时、可控
+     *   testingcf.jsdelivr       470KB/s  ≈ 38s   ← 备 1，分支引用有 12 小时缓存
+     *   gcore.jsdelivr           375KB/s  ≈ 47s
+     *   gh-proxy.com             连上后 12s 零字节
+     *   ghfast.top / ghproxy.net / gh.llkk.cc / hub.gitmirror.com / ghps.cc  连不上
+     *   github.com 直连           33~51KB/s ≈ 6 分钟
+     *
+     * 多线程没有收益：jsDelivr 单流 375KB/s，4 线程合计 330KB/s，
+     * 瓶颈是对端总带宽而不是单连接，所以不做分段下载。
+     * 直连 GitHub 倒是 8 线程能到 270KB/s（单流 33KB/s），但也就是备胎水平。
+     *
+     * 因此：清单和安装包都并发打全部通道，谁先回用谁（raceText），
+     * 再由 Downloader 测速挑最快的完整下载。
      */
-    fun buildProxyUrls(url: String): List<String> {
-        if (url.isBlank()) return emptyList()
-        if (GITHUB_PROXIES.any { url.startsWith(it) }) return listOf(url)
-
-        return GITHUB_PROXIES.map { it + url } + url
-    }
+    const val UPDATE_MIRROR_BASE = "http://111.228.23.40:18086/update"
 
     /**
-     * 更新清单所在仓库的 raw 目录
+     * 更新清单所在目录（仓库 main 分支根）
      *
      * 必须指向自己的仓库：原先指向上游作者，点「检查更新」会读到别人的版本、
      * 下载到别人的安装包（签名不同还会安装失败）。
@@ -281,13 +296,53 @@ object Constants {
     /**
      * 各更新渠道对应的清单文件
      *
-     * 存的是不带代理的原始地址，请求时由 [buildProxyUrls] 逐个代理尝试。
+     * 存的是不带代理的原始地址，请求时由 [buildManifestUrls] 派生候选并发竞速。
      */
     val GIT_RELEASE_LATEST_URL = mapOf(
         "stable" to "${UPDATE_REPO_RAW}/tv-stable.json",
         "beta" to "${UPDATE_REPO_RAW}/tv-beta.json",
         "dev" to "${UPDATE_REPO_RAW}/tv-dev.json",
     )
+
+    /**
+     * 给原始地址生成一组候选 URL：依次套用各代理，最后附加直连地址兜底
+     */
+    fun buildProxyUrls(url: String): List<String> {
+        if (url.isBlank()) return emptyList()
+        if (GITHUB_PROXIES.any { url.startsWith(it) }) return listOf(url)
+
+        return GITHUB_PROXIES.map { it + url } + url
+    }
+
+    /**
+     * 清单候选地址：自建镜像 → jsDelivr → gh-proxy → 直连
+     *
+     * 主通道放自建（发布脚本会同步一份到 18086/update/），因为它实时：
+     * jsDelivr 对分支引用有 12 小时缓存，刚发的版本可能查不到。
+     */
+    fun buildManifestUrls(rawUrl: String): List<String> {
+        val file = rawUrl.substringAfterLast('/')
+        if (file.isBlank()) return emptyList()
+
+        return listOf(
+            "$UPDATE_MIRROR_BASE/$file",
+            "https://testingcf.jsdelivr.net/gh/wnhhh/livetv-update@main/$file",
+            "$GITHUB_PROXY$rawUrl",
+            rawUrl,
+        )
+    }
+
+    /**
+     * 安装包候选地址
+     *
+     * @param mirrors 清单里的 download_mirrors（发布脚本写入的自建镜像），优先使用
+     */
+    fun buildApkUrls(downloadUrl: String, mirrors: List<String>): List<String> {
+        val urls = mutableListOf<String>()
+        urls += mirrors
+        if (downloadUrl.isNotBlank()) urls += buildProxyUrls(downloadUrl)
+        return urls.filter { it.isNotBlank() }.distinct()
+    }
 
     /**
      * 网络请求重试次数

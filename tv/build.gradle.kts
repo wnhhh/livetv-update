@@ -18,8 +18,8 @@ android {
         applicationId = "com.livetv.player"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 28
-        versionName = "3.3.35"
+        versionCode = 29
+        versionName = "3.3.36"
         vectorDrawables {
             useSupportLibrary = true
         }

@@ -67,6 +67,22 @@ fun SettingsUpdateScreen(
                 },
             )
         }
+
+        item {
+            val autoPrepare = settingsViewModel.updateAutoPrepare
+
+            SettingsListItem(
+                headlineContent = "后台准备安装包",
+                supportingContent = if (autoPrepare) "发现新版本后自动在后台下载，点更新可直接安装"
+                else "点更新时才开始下载（国内网络通常要等几十秒）",
+                trailingContent = {
+                    Switch(autoPrepare, null)
+                },
+                onSelect = {
+                    settingsViewModel.updateAutoPrepare = !autoPrepare
+                },
+            )
+        }
     }
 }
 

@@ -428,6 +428,15 @@ class SettingsViewModel : ViewModel() {
             afterSetWhenCloudSyncAutoPull()
         }
 
+    private var _updateAutoPrepare by mutableStateOf(true)
+    var updateAutoPrepare: Boolean
+        get() = _updateAutoPrepare
+        set(value) {
+            _updateAutoPrepare = value
+            Configs.updateAutoPrepare = value
+            afterSetWhenCloudSyncAutoPull()
+        }
+
     private var _videoPlayerCore by mutableStateOf(Configs.VideoPlayerCore.MEDIA3)
     var videoPlayerCore: Configs.VideoPlayerCore
         get() = _videoPlayerCore
@@ -676,6 +685,7 @@ class SettingsViewModel : ViewModel() {
         _uiScreenAutoCloseDelay = Configs.uiScreenAutoCloseDelay
         _updateForceRemind = Configs.updateForceRemind
         _updateChannel = Configs.updateChannel
+        _updateAutoPrepare = Configs.updateAutoPrepare
         _videoPlayerCore = Configs.videoPlayerCore
         _videoPlayerRenderMode = Configs.videoPlayerRenderMode
         _videoPlayerUserAgent = Configs.videoPlayerUserAgent

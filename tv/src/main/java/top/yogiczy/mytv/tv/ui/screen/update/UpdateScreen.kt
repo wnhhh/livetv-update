@@ -46,6 +46,7 @@ fun UpdateScreen(
     updateViewModel: UpdateViewModel = updateVM,
     currentVersion: String = BuildConfig.VERSION_NAME,
     updateChannel: String = settingsVM.updateChannel,
+    autoPrepare: Boolean = settingsVM.updateAutoPrepare,
     onBackPressed: () -> Unit = {},
 ) {
     val latestFile by lazy { File(Globals.cacheDir, "latest.apk") }
@@ -59,6 +60,8 @@ fun UpdateScreen(
     // 进入页面即发起一次真实检查，否则本页只会显示「最新版本 v0.0.0」
     LaunchedEffect(Unit) {
         updateViewModel.checkUpdate(currentVersion, updateChannel, force = true)
+        // 从设置页进来时，主界面的静默检查可能还没跑过，这里补一次后台预下载
+        updateViewModel.prepareInBackground(autoPrepare)
     }
 
     // 不再把「已授予安装权限」当作安装前置条件：
@@ -123,6 +126,17 @@ fun UpdateScreen(
                         style = MaterialTheme.typography.bodyMedium,
                     )
 
+                    if (updateViewModel.isUpdateAvailable) {
+                        Text(
+                            when {
+                                updateViewModel.isPrepared -> "安装包: 已就绪，点「立即安装」"
+                                updateViewModel.isPreparing -> "安装包: 后台下载中（可先返回，不影响使用）"
+                                else -> "安装包: 未下载"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
                     if (!hasPermission) {
                         Text(
                             "安装权限: 系统设置中未开启（部分机型安装时由系统询问）",
@@ -166,10 +180,17 @@ fun UpdateScreen(
                         } else {
                             UpdateActionBtn(
                                 modifier = Modifier.focusOnLaunched(),
-                                title = "立即更新",
+                                title = if (updateViewModel.isPrepared && latestFile.exists()) {
+                                    "立即安装"
+                                } else {
+                                    "立即更新"
+                                },
                                 onSelected = {
-                                    // 已经下载过就直接装，避免重复下载 17MB
-                                    if (updateViewModel.updateDownloaded && latestFile.exists()) {
+                                    // 已下载/已预下载就直接装，避免重复下载 17MB
+                                    val ready = updateViewModel.updateDownloaded ||
+                                            updateViewModel.isPrepared
+
+                                    if (ready && latestFile.exists()) {
                                         coroutineScope.launch {
                                             val installed = withContext(Dispatchers.IO) {
                                                 ApkInstaller.installApk(context, latestFile.path)

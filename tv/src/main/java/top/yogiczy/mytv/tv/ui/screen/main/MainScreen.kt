@@ -117,7 +117,8 @@ fun MainScreen(
         coroutineScope.launch {
             if (!quiet) Snackbar.show("正在检查更新...", leadingLoading = true, duration = 5000)
 
-            delay(3000)
+            // 原来这里固定 delay(3000) 等界面稳定，但更新清单现在是并发竞速，
+            // 本身 1s 内就有结果，再白等 3 秒纯粹是拖慢用户点「检查更新」的反馈
             updateViewModel.checkUpdate(BuildConfig.VERSION_NAME, settingsViewModel.updateChannel)
 
             if (!quiet) {
@@ -126,6 +127,10 @@ fun MainScreen(
             }
 
             if (!updateViewModel.isUpdateAvailable) return@launch
+
+            // 发现新版本就把安装包在后台拉下来，用户点「更新」时不用再等下载
+            updateViewModel.prepareInBackground(settingsViewModel.updateAutoPrepare)
+
             if (settingsViewModel.appLastLatestVersion == updateViewModel.latestRelease.version) return@launch
 
             settingsViewModel.appLastLatestVersion = updateViewModel.latestRelease.version
