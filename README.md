@@ -152,14 +152,33 @@ bash tools/release.sh 3.3.21
 ## 在线更新是怎么工作的
 
 ```
-应用 → gh-proxy → raw.githubusercontent.com/.../tv-stable.json（清单，几 KB）
-                       ↓ 里面的 browser_download_url
-                  github.com/.../releases/download/vX.Y.Z/livetv-X.Y.Z.apk
+应用 ─┬→ 111.228.23.40:18086/update/tv-stable.json   （自建镜像，实时，约 0.1s）
+      ├→ testingcf.jsdelivr.net/.../tv-stable.json    （CDN，分支引用有 12 小时缓存）
+      ├→ gh-proxy.com/raw.githubusercontent.com/...   （经常连上但不给数据）
+      └→ raw.githubusercontent.com/...                （国内通常不可达）
+                       ↓ 并发竞速，谁先回用谁；清单里的 download_mirrors + 代理链做下载候选
+                  http://111.228.23.40:18086/update/livetv.apk   （实测 375KB/s）
 ```
 
-- 应用先取清单，用清单里的 `tag_name` 与自身 `versionName` 比较，低于才提示更新
+- 清单和安装包都**并发打全部通道**，不再顺序重试：顺序重试时 gh-proxy 能建连、能返回 200，
+  然后十几秒一个字节都不发，用户看到的就是「检查更新转圈」和「下载卡住」
+- 拿到清单后先按 512KB 实测吞吐给候选下载地址排序，再完整下载；清单里带 `size` 与 `sha256`，
+  代理返回错误页或残缺包会被识别并自动换下一个通道
+- 安装包先写 `.tmp`，校验通过再改名，避免半截包被系统安装器读到（表现为「下载完了却装不上」）
+- 发现新版本后会在**后台预下载**，用户点「更新」直接进安装器；开关在 设置 → 更新 → 后台准备安装包
 - 版本比较只看 `versionName`（`versionCode` 不参与），三段点分数字逐段比较，带 `-` 后缀视为预发布版
-- 下载地址会统一拼上 `gh-proxy.com` 前缀，所以清单里写 GitHub 原始地址即可，不需要自己加代理
+
+2026-12-05 国内家宽实测 17.7MB 安装包（本机带宽 15MB/s）：
+
+| 通道 | 速度 | 17.7MB 耗时 |
+|---|---|---|
+| 自建 18086 | 353~375KB/s | 约 50s |
+| testingcf / gcore jsDelivr | 470 / 375KB/s | 38~47s |
+| gh-proxy.com | 连上后 12s 零字节 | 不可用 |
+| ghfast.top、ghproxy.net、gh.llkk.cc、hub.gitmirror.com、ghps.cc | 连不上 | 不可用 |
+| github.com 直连 | 33~51KB/s | 约 6 分钟 |
+
+多线程分段没有收益：jsDelivr 单流 375KB/s、4 线程合计 330KB/s，瓶颈在对端总带宽。
 
 三份清单对应三个通道：
 
