@@ -179,21 +179,47 @@ private class IptvRawRepository(private val source: IptvSource) : FileCacheRepos
 
     private val log = Logger.create("IptvRawRepository")
 
+    /** 候选地址：主通道在前，备用通道依次在后 */
+    private fun candidateUrls() = (listOf(source.url) + source.extraUrls)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+
     suspend fun getRaw(cacheTime: Long = 0): String {
         return getOrRefresh(if (source.isLocal) Long.MAX_VALUE else cacheTime) {
-            log.d("获取直播源: $source")
+            val urls = candidateUrls()
+            var lastException: Exception? = null
+            var content: String? = null
 
-            try {
-                val requestUrl = buildString {
-                    append(source.url)
-                    append(if (source.url.contains("?")) "&" else "?")
-                    append("t=")
-                    append(System.currentTimeMillis())
+            for ((index, url) in urls.withIndex()) {
+                try {
+                    log.d("获取直播源（${index + 1}/${urls.size}）: $url")
+
+                    // 加时间戳防中间层缓存，直播源每天在变，拿到旧表等于没拿到
+                    val requestUrl = buildString {
+                        append(url)
+                        append(if (url.contains("?")) "&" else "?")
+                        append("t=")
+                        append(System.currentTimeMillis())
+                    }
+                    val body = requestUrl.request { it.string() } ?: ""
+                    if (body.isBlank()) throw HttpException("返回内容为空", null)
+
+                    if (index > 0) log.i("直播源已切换到第 ${index + 1} 个通道：$url")
+                    content = body
+                    break
+                } catch (ex: Exception) {
+                    log.w("直播源通道 ${index + 1}/${urls.size} 失败：$url（${ex.message}）")
+                    lastException = ex
                 }
-                requestUrl.request { body -> body.string() } ?: ""
-            } catch (ex: Exception) {
-                log.e("获取直播源（${source.name}）失败", ex)
-                throw HttpException("获取直播源失败，请检查网络连接", ex)
+            }
+
+            content ?: run {
+                log.e(
+                    "获取直播源（${source.name}）失败：${urls.size} 个通道均不可用",
+                    lastException ?: HttpException("获取直播源失败，请检查网络连接", null),
+                )
+                throw HttpException("获取直播源失败，请检查网络连接", lastException)
             }
         }
     }

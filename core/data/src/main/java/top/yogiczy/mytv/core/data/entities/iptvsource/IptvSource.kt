@@ -28,6 +28,15 @@ data class IptvSource(
      * 转换js
      */
     val transformJs: String? = null,
+
+    /**
+     * 备用通道，与 url 是同一份内容的不同入口
+     *
+     * 按顺序尝试，第一个取到内容即停止（不做合并，直播源不存在「多源补台」的需求，
+     * 缺台由内置的 raw/extra_channels 补齐）。
+     * 直播源是单通道时一旦代理抽风就整屏空白，所以主通道以外至少挂一个镜像。
+     */
+    val extraUrls: List<String> = emptyList(),
 ) {
     fun cacheFileName(ext: String) =
         "${cacheDir.name}/iptv_source_${hashCode().toUInt().toString(16)}.$ext"

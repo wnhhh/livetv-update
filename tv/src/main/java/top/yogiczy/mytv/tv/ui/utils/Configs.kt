@@ -299,9 +299,34 @@ object Configs {
     /** ==================== 直播源 ==================== */
     /** 当前直播源 */
     var iptvSourceCurrent: IptvSource
-        get() = Globals.json.decodeFromString(SP.getString(KEY.IPTV_SOURCE_CURRENT.name, "")
-            .ifBlank { Globals.json.encodeToString(Constants.IPTV_SOURCE_LIST.first()) })
+        get() {
+            val stored = SP.getString(KEY.IPTV_SOURCE_CURRENT.name, "")
+                .ifBlank { Globals.json.encodeToString(Constants.IPTV_SOURCE_LIST.first()) }
+            return migrateBuiltinIptvSource(Globals.json.decodeFromString(stored))
+        }
         set(value) = SP.putString(KEY.IPTV_SOURCE_CURRENT.name, Globals.json.encodeToString(value))
+
+    /**
+     * 内置直播源的通道补齐
+     *
+     * 3.3.32 及更早版本的内置直播源只有单通道（gh-proxy），代理抽风就整屏空白。
+     * 选中项是整对象存进 SP 的，改常量不会影响已存的快照，这里给内置源补上备用通道；
+     * 用户自己添加或改过地址的源不动。
+     */
+    private fun migrateBuiltinIptvSource(source: IptvSource): IptvSource {
+        val builtin = Constants.IPTV_SOURCE_LIST.first()
+        val isBuiltinWithoutBackup = source.url.trim() == builtin.url && source.extraUrls.isEmpty()
+        if (!isBuiltinWithoutBackup) return source
+
+        val migrated = builtin.copy(
+            name = source.name.ifBlank { builtin.name },
+            transformJs = source.transformJs,
+        )
+        runCatching {
+            SP.putString(KEY.IPTV_SOURCE_CURRENT.name, Globals.json.encodeToString(migrated))
+        }
+        return migrated
+    }
 
     /** 直播源列表 */
     var iptvSourceList: IptvSourceList

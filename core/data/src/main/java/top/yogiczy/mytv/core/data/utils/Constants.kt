@@ -25,13 +25,38 @@ object Constants {
     const val APP_DESC = "个人自用的电视直播应用"
 
     /**
+     * 直播源（发布在 GitHub，三条通道同一份文件）
+     *
+     * 仓库 wnhhh/iptv-list，由 111.228.23.40:8899 的 IPTV 服务生成并推送，
+     * 自建那个地址就是源头，内容与代理拿到的一致（实测 MD5 相同）。
+     *
+     * 2026-12-05 21:00 实测同 234KB 文件：
+     *   gh-proxy      13.2s   ← 主通道，实时最新
+     *   gcore         1.8s    但有 12 小时 CDN 缓存，可能拿到旧表（实测差 185 行）
+     *   自建 8899     0.7s    最快，且与 gh-proxy 内容完全一致
+     *
+     * 顺序说明：主通道放 gh-proxy 是为了「一定拿到最新」，自建虽然快但单机无 CDN，
+     * 只在前面都失败时兜底，避免所有人都压在这台 2GB 的云服务器上。
+     */
+    const val IPTV_PROXY_URL =
+        "https://gh-proxy.com/raw.githubusercontent.com/wnhhh/iptv-list/main/iptv.txt"
+
+    const val IPTV_CDN_URL =
+        "https://gcore.jsdelivr.net/gh/wnhhh/iptv-list@main/iptv.txt"
+
+    const val IPTV_SELF_URL = "http://111.228.23.40:8899/iptv.txt"
+
+    /**
      * 直播源
      */
     val IPTV_SOURCE_LIST = IptvSourceList(
         listOf(
             IptvSource(
                 name = "我的直播源",
-                url = "https://gh-proxy.com/raw.githubusercontent.com/wnhhh/iptv-list/main/iptv.txt",
+                url = IPTV_PROXY_URL,
+                // 主通道抽风时依次往下试，第一个取到内容即停；
+                // 直播源是单点的话，代理一挂就是整屏空白
+                extraUrls = listOf(IPTV_CDN_URL, IPTV_SELF_URL),
             ),
         )
     )
