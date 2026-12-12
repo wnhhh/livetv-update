@@ -1,10 +1,10 @@
 {
-  "tag_name": "v3.3.40",
+  "tag_name": "v3.3.41",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40.apk",
-      "size": 17696236,
-      "sha256": "ea6deaaaf2cb188b1939e19614e274a85fbb9dad3dfb66b9a5035b4bf886a90f"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41.apk",
+      "size": 17700664,
+      "sha256": "6da6cce4e28b1cfec2d705d0159ea98656bd5e89e5fce374323139c12a87efbe"
     }
   ],
   "download_mirrors": [
@@ -13,22 +13,22 @@
   "abi_assets": [
     {
       "abi": "arm64-v8a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40-arm64-v8a.apk",
-      "size": 12172584,
-      "sha256": "f658c7a82a8ce4e7403875c0f9bf38b15493d7bab85d3a68a8bc6cfd65faaa32",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-arm64-v8a.apk",
+      "size": 12177010,
+      "sha256": "cb54b703acdbd0294e331fedcfd815968e446911bc4f5eafebf4099b95291eda",
       "download_mirrors": [
         "http://111.228.23.40:18086/update/livetv-arm64.apk"
       ]
     },
     {
       "abi": "armeabi-v7a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40-armeabi-v7a.apk",
-      "size": 11272856,
-      "sha256": "eaf74cd19a7bfb1e2a19778e48d05ec3b6dfd3d4c534eea986d84dba20c966a9",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-armeabi-v7a.apk",
+      "size": 11277278,
+      "sha256": "f3217eeec3475bfeda547cdba521b9cef6237782f99888df27a59ced42c6a6f7",
       "download_mirrors": [
         "http://111.228.23.40:18086/update/livetv-armv7.apk"
       ]
     }
   ],
-  "body": "## 节目单：去掉重复与冗余\n\n**跨源去重**：聚合脚本原来完全不查重，同一个台在两个上游都有节目单时会被双份写入。实测 `ch0102` 在 23:25 这个时段有两条节目，全库 4789 组、9958 条。现在按「频道 + 开始时间」去重，**本次剔除 958 条**，全库重复归零。\n\n**时间窗收窄**：原来保留 -1 ~ +4 天（6 天），但第 3 天起上游基本没有完整排期（12-16 只有 523 条），白占 15% 体积。改成 -1 ~ +2 天。\n\n结果：`epg.xml.gz` 从 **1.82MB 降到 1.24MB**，节目 149065 → 98149 条，聚合耗时 52 秒。\n\n## 网络恢复后自动重试\n\n电视开机时 Wi-Fi 常常还没连上，直播源和节目单都会加载失败、停在空白页，之后再也不会自己恢复，只能手动重启 App。\n\n现在注册了网络监听（新增 `ACCESS_NETWORK_STATE` 权限，normal 级安装即授予）：\n\n- 列表没加载出来 → 网络恢复后整个重新初始化\n- 列表正常但节目单是空的 → 只补拉节目单\n- 一分钟内只处理一次，网络抖动不会反复触发\n\n## 更新检查改成定时\n\n之前只在启动那一刻查一次清单，电视常年不关机就永远收不到新版本提示。现在每 6 小时复查一次（清单只有几 KB，开销可忽略）。\n\n## 刷新顺序调整\n\n直播源和节目单的定时刷新原来节目单在前，一次要下载 1.8MB 再解析，把直播源的刷新往后拖了七八秒。现在改成**直播源优先**——没有源就什么都看不了，节目单晚几秒无所谓。\n\n## 服务端（无需更新 App）\n\n- **修复了一个我上轮引入的问题**：18086 换成 nginx 后，原来管理 python http.server 的 `city-epg-http.service` 一直在 `activating auto-restart` 循环里每 3 秒重试失败（端口冲突）。已停止并禁用，`city.xml` 由 nginx 提供，实测 200 / 162KB。\n- **恢复被误删的 EPG 定时任务**：上轮装清理脚本时覆盖了 crontab，EPG 每天 4 次（04:35/10:35/16:35/22:35）的聚合任务丢失，已恢复并验证推送成功。\n- 新增 18086 存活检查：`docker restart` 只处理进程退出，服务假死时不会重启，现在每 5 分钟发一次真实请求探活，失败自动重启容器。\n"
+  "body": "## 修正：节目单主通道改成自建\n\n上一版把 EPG 主通道留给了 jsDelivr，只看下载速度（610KB/s vs 自建 434KB/s），忽略了缓存策略：\n\n```\n新产物 1.24MB 推上去后实测\n  gcore.jsdelivr     1832299  ← 还是旧的\n  testingcf.jsdelivr 1832299  ← 还是旧的\n  自建 18086         1304378  ← 新的\n```\n\njsDelivr 的 `s-maxage` 是 12 小时，而 EPG 每 6 小时更新一次，意味着用户**永远拿不到最新那一版**，还会继续看到本次刚修掉的重复节目。\n\n现在改成 **自建 → gcore → testingcf**。自建 3.0 秒下完 1.24MB，多等 1 秒换 6 小时的新鲜度。\n\n## 老配置自动迁移\n\n改通道顺序后内置源的名字也变了，原来只按「名字相同」判断是否内置源，老用户升级后会继续用旧配置（gcore 打头）。\n\n现在按「URL 是否属于内置源的任一通道」+「名字是否以『聚合节目单』开头」双重判断，升级后自动切到新顺序，用户不用手动改节目单源。\n\n## 顺带说明\n\n上一版（3.3.40）的内容都还在：EPG 跨源去重（剔除 958 条）、时间窗收窄（1.82MB → 1.24MB）、网络恢复自动重试、更新检查定时、直播源优先刷新。\n"
 }
