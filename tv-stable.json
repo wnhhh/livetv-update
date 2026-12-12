@@ -1,14 +1,34 @@
 {
-  "tag_name": "v3.3.38",
+  "tag_name": "v3.3.39",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.38/livetv-3.3.38.apk",
-      "size": 17693884,
-      "sha256": "3610c0eb737cee929a5728654b2f919b6b608a9010b5cff5a66f6377b4be3599"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.39/livetv-3.3.39.apk",
+      "size": 17695726,
+      "sha256": "b5d024de81b515d21cbecf7962e5773e12f3d39a3b1802e13d61ab01a6598912"
     }
   ],
   "download_mirrors": [
     "http://111.228.23.40:18086/update/livetv.apk"
   ],
-  "body": "## 通道顺序修正（本次最实际的改动）\n\n实测同一份文件在不同通道上的耗时，原来有两处顺序是反的：\n\n| 通道 | 实测 | 改动 |\n|---|---|---|\n| 直播源 · 自建 8899 | 0.67s | 提到**主通道**（实时，iptv.txt 每 30 分钟更新） |\n| 直播源 · gcore | 1.7s | 第二（有 12h CDN 缓存，发版后会滞后） |\n| 直播源 · gh-proxy | 5.0s | 第三兜底 |\n| EPG · gh-proxy | **45 秒超时（http=000）** | **从通道列表移除** |\n\n- 直播源以前把 gh-proxy 当主通道，每次启动、每次 6 小时刷新都先在最慢的通道上耗 5 秒\n- EPG 的 gh-proxy 排在第二位，但它 1.8MB 走 gh-proxy 只有 23~59KB/s、直接 45 秒超时；主通道一抖动就要先空等它，才轮到 4 秒的 testingcf\n- EPG 过期判定从 12 小时收紧到 **6 小时**，对齐服务端每天 4 次的更新节奏\n\n## 节目单性能\n\n- **缓存改存 gzip**：1739 个台 / 14.9 万条节目的 JSON 实测 12.8MB，压缩后约 1.5MB。启动读缓存从 1~3 秒降到 0.5 秒以内，闪存写入量小一个数量级\n- **解析阶段按需过滤**：以前先把 1739 个台全部解析进内存，再过滤掉 90%。现在把频道白名单传进解析器，不在表里的台连对象都不建，内存峰值降一个数量级\n- **修掉一个 O(n²) 的解析瓶颈**：原代码对每条节目都用 `channelList.any { it.id == channel }` 线性扫描，1739 × 14.9 万 ≈ 2.6 亿次比较，改成集合查找\n- 频道表变化会自动识别（指纹比对）并重新下载，否则新加的台会一直显示无节目单\n\n## 更新下载\n\n- **测速结果缓存 24 小时**：每次下载要对 4 个通道各探 512KB（合计 2MB、多花 3~5 秒），记下最快通道后直接复用\n\n## 修复\n\n- 上版引入的问题：过期刷新只清了内存缓存、没清文件缓存，`getOrRefresh` 在同一天内仍判定「未跨天」而直接读旧文件，等于过期刷新没生效\n\n## 服务端（无需更新 App）\n\n- 18086 由 `python -m http.server` 换成 nginx：支持 Range 断点续传（206）、keep-alive、访问日志、容器 `restart unless-stopped` 重启自恢复\n- 清理 10 个旧版安装包（170MB）与 git 松散对象，单次释放 149MB，并加了每周自动清理\n"
+  "abi_assets": [
+    {
+      "abi": "arm64-v8a",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.39/livetv-3.3.39-arm64-v8a.apk",
+      "size": 12172077,
+      "sha256": "0d39b6cea12c265d9cdfa27eee06c296c92bf0b6c62c5d1a90224091108ebed3",
+      "download_mirrors": [
+        "http://111.228.23.40:18086/update/livetv-arm64.apk"
+      ]
+    },
+    {
+      "abi": "armeabi-v7a",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.39/livetv-3.3.39-armeabi-v7a.apk",
+      "size": 11272332,
+      "sha256": "143df6cc1145089f31014090f939c2a9ee2325b4e3bf5795aa28c17ea30bb56d",
+      "download_mirrors": [
+        "http://111.228.23.40:18086/update/livetv-armv7.apk"
+      ]
+    }
+  ],
+  "body": "## APK 按 ABI 分包\n\n安装包里两份 so（arm64-v8a 6.1MB、armeabi-v7a 5.3MB）对任何一台设备只用得上其中一份，以前是两个都带上。\n\n| 包 | 体积 | 相对通用包 |\n|---|---|---|\n| 通用包（老设备兜底） | 16.87 MB | — |\n| **arm64-v8a** | **11.6 MB** | 省 5.2 MB（-31%） |\n| **armeabi-v7a** | **10.7 MB** | 省 6.1 MB（-36%） |\n\n- 客户端按 `Build.SUPPORTED_ABIS` 自动选最贴合的分包，日志会打出选中的 ABI\n- 选不到匹配项就退回通用包，避免装错 ABI 直接报 `INSTALL_FAILED_NO_MATCHING_ABIS`\n- 清单里 `assets[0]` 仍是通用包，**老版本客户端行为完全不变**\n- 三个包都带同样的 size / sha256 校验，下错包会被识别出来并换通道\n\n按自建镜像 353KB/s 估算，arm64 设备下载时间从 49 秒降到 34 秒。\n\n## 顺带修的一个问题\n\n`EPG 缓存按频道白名单裁剪后，频道表变化不会自动重下` —— 加了频道表指纹比对，指纹变了就清缓存重解析，否则新加的台会一直显示「无节目单」直到缓存自然过期。\n"
 }
