@@ -102,6 +102,19 @@ class EpgRepository(private val source: EpgSource) :
         super.clearCache()
     }
 
+    /**
+     * 本地节目单缓存距今多少小时，没有缓存时返回 Long.MAX_VALUE
+     *
+     * 只读缓存文件的修改时间，不发网络请求，后台循环里可以频繁调用。
+     * 用来判断「节目单是不是已经太久没更新」，避免电视常年不关机时
+     * 节目单一直停在几天前、还要等到设定的钟点才刷新。
+     */
+    fun cacheAgeHours(): Long {
+        val ts = lastModified()
+        if (ts <= 0L) return Long.MAX_VALUE
+        return (System.currentTimeMillis() - ts) / 3_600_000L
+    }
+
     companion object {
         suspend fun clearAllCache() = withContext(Dispatchers.IO) {
             EpgSource.cacheDir.deleteRecursively()
