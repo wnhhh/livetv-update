@@ -1,14 +1,14 @@
 {
-  "tag_name": "v3.3.37",
+  "tag_name": "v3.3.38",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.37/livetv-3.3.37.apk",
-      "size": 17693821,
-      "sha256": "8c8d4f1bb891656b6dd1137b90639d7607e89cc349f895b45c79787ae8b37184"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.38/livetv-3.3.38.apk",
+      "size": 17693884,
+      "sha256": "3610c0eb737cee929a5728654b2f919b6b608a9010b5cff5a66f6377b4be3599"
     }
   ],
   "download_mirrors": [
     "http://111.228.23.40:18086/update/livetv.apk"
   ],
-  "body": "开发版当前与稳定版相同（3.3.37）。"
+  "body": "开发版当前与稳定版相同（3.3.38）。"
 }
