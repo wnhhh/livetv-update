@@ -208,6 +208,21 @@ object Constants {
     const val EPG_REFRESH_TIME_THRESHOLD = 2 // 不到2点不刷新
 
     /**
+     * 节目单「太旧」判定（小时）
+     *
+     * 本地缓存超过这个时长就不再受上面的刷新时间阈值限制，立刻在后台更新。
+     * 电视常年不关机，只在启动时判断一次的话，节目单会一直停在几天前。
+     */
+    const val EPG_STALE_HOURS = 12
+
+    /**
+     * 后台检查节目单是否过期的间隔（分钟）
+     *
+     * 只比对缓存文件的修改时间，不发网络请求，开销可以忽略。
+     */
+    const val EPG_AUTO_REFRESH_CHECK_MINUTES = 10
+
+    /**
      * 频道图标提供
      *
      * {name} 频道名称
