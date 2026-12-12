@@ -126,6 +126,12 @@ object Configs {
         /** 节目单刷新时间阈值（小时） */
         EPG_REFRESH_TIME_THRESHOLD,
 
+        /** 节目单自动后台更新 */
+        EPG_AUTO_REFRESH,
+
+        /** 节目单过期判定（小时） */
+        EPG_STALE_HOURS,
+
         /** 节目单跟随直播源 */
         EPG_SOURCE_FOLLOW_IPTV,
 
@@ -491,6 +497,16 @@ object Configs {
         get() = SP.getInt(KEY.EPG_REFRESH_TIME_THRESHOLD.name, Constants.EPG_REFRESH_TIME_THRESHOLD)
         set(value) = SP.putInt(KEY.EPG_REFRESH_TIME_THRESHOLD.name, value)
 
+    /** 节目单自动后台更新（数据过期时不用等到刷新时间阈值） */
+    var epgAutoRefresh: Boolean
+        get() = SP.getBoolean(KEY.EPG_AUTO_REFRESH.name, true)
+        set(value) = SP.putBoolean(KEY.EPG_AUTO_REFRESH.name, value)
+
+    /** 节目单过期判定（小时），超过这个时长立刻后台更新 */
+    var epgStaleHours: Int
+        get() = SP.getInt(KEY.EPG_STALE_HOURS.name, Constants.EPG_STALE_HOURS)
+        set(value) = SP.putInt(KEY.EPG_STALE_HOURS.name, value)
+
     /** 节目单跟随直播源 */
     var epgSourceFollowIptv: Boolean
         get() = SP.getBoolean(KEY.EPG_SOURCE_FOLLOW_IPTV.name, false)
@@ -813,6 +829,8 @@ object Configs {
             epgSourceCurrent = epgSourceCurrent,
             epgSourceList = epgSourceList,
             epgRefreshTimeThreshold = epgRefreshTimeThreshold,
+            epgAutoRefresh = epgAutoRefresh,
+            epgStaleHours = epgStaleHours,
             epgSourceFollowIptv = epgSourceFollowIptv,
             epgChannelReserveList = epgChannelReserveList,
             uiShowEpgProgrammeProgress = uiShowEpgProgrammeProgress,
@@ -885,6 +903,8 @@ object Configs {
         configs.epgSourceCurrent?.let { epgSourceCurrent = it }
         configs.epgSourceList?.let { epgSourceList = it }
         configs.epgRefreshTimeThreshold?.let { epgRefreshTimeThreshold = it }
+        configs.epgAutoRefresh?.let { epgAutoRefresh = it }
+        configs.epgStaleHours?.let { epgStaleHours = it }
         configs.epgSourceFollowIptv?.let { epgSourceFollowIptv = it }
         configs.epgChannelReserveList?.let { epgChannelReserveList = it }
         configs.uiShowEpgProgrammeProgress?.let { uiShowEpgProgrammeProgress = it }
@@ -958,6 +978,8 @@ object Configs {
         val epgSourceCurrent: EpgSource? = null,
         val epgSourceList: EpgSourceList? = null,
         val epgRefreshTimeThreshold: Int? = null,
+        val epgAutoRefresh: Boolean? = null,
+        val epgStaleHours: Int? = null,
         val epgSourceFollowIptv: Boolean? = null,
         val epgChannelReserveList: EpgProgrammeReserveList? = null,
         val uiShowEpgProgrammeProgress: Boolean? = null,
