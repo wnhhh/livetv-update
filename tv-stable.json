@@ -1,10 +1,10 @@
 {
-  "tag_name": "v3.3.39",
+  "tag_name": "v3.3.40",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.39/livetv-3.3.39.apk",
-      "size": 17695726,
-      "sha256": "b5d024de81b515d21cbecf7962e5773e12f3d39a3b1802e13d61ab01a6598912"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40.apk",
+      "size": 17696236,
+      "sha256": "ea6deaaaf2cb188b1939e19614e274a85fbb9dad3dfb66b9a5035b4bf886a90f"
     }
   ],
   "download_mirrors": [
@@ -13,22 +13,22 @@
   "abi_assets": [
     {
       "abi": "arm64-v8a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.39/livetv-3.3.39-arm64-v8a.apk",
-      "size": 12172077,
-      "sha256": "0d39b6cea12c265d9cdfa27eee06c296c92bf0b6c62c5d1a90224091108ebed3",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40-arm64-v8a.apk",
+      "size": 12172584,
+      "sha256": "f658c7a82a8ce4e7403875c0f9bf38b15493d7bab85d3a68a8bc6cfd65faaa32",
       "download_mirrors": [
         "http://111.228.23.40:18086/update/livetv-arm64.apk"
       ]
     },
     {
       "abi": "armeabi-v7a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.39/livetv-3.3.39-armeabi-v7a.apk",
-      "size": 11272332,
-      "sha256": "143df6cc1145089f31014090f939c2a9ee2325b4e3bf5795aa28c17ea30bb56d",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40-armeabi-v7a.apk",
+      "size": 11272856,
+      "sha256": "eaf74cd19a7bfb1e2a19778e48d05ec3b6dfd3d4c534eea986d84dba20c966a9",
       "download_mirrors": [
         "http://111.228.23.40:18086/update/livetv-armv7.apk"
       ]
     }
   ],
-  "body": "## APK 按 ABI 分包\n\n安装包里两份 so（arm64-v8a 6.1MB、armeabi-v7a 5.3MB）对任何一台设备只用得上其中一份，以前是两个都带上。\n\n| 包 | 体积 | 相对通用包 |\n|---|---|---|\n| 通用包（老设备兜底） | 16.87 MB | — |\n| **arm64-v8a** | **11.6 MB** | 省 5.2 MB（-31%） |\n| **armeabi-v7a** | **10.7 MB** | 省 6.1 MB（-36%） |\n\n- 客户端按 `Build.SUPPORTED_ABIS` 自动选最贴合的分包，日志会打出选中的 ABI\n- 选不到匹配项就退回通用包，避免装错 ABI 直接报 `INSTALL_FAILED_NO_MATCHING_ABIS`\n- 清单里 `assets[0]` 仍是通用包，**老版本客户端行为完全不变**\n- 三个包都带同样的 size / sha256 校验，下错包会被识别出来并换通道\n\n按自建镜像 353KB/s 估算，arm64 设备下载时间从 49 秒降到 34 秒。\n\n## 顺带修的一个问题\n\n`EPG 缓存按频道白名单裁剪后，频道表变化不会自动重下` —— 加了频道表指纹比对，指纹变了就清缓存重解析，否则新加的台会一直显示「无节目单」直到缓存自然过期。\n"
+  "body": "## 节目单：去掉重复与冗余\n\n**跨源去重**：聚合脚本原来完全不查重，同一个台在两个上游都有节目单时会被双份写入。实测 `ch0102` 在 23:25 这个时段有两条节目，全库 4789 组、9958 条。现在按「频道 + 开始时间」去重，**本次剔除 958 条**，全库重复归零。\n\n**时间窗收窄**：原来保留 -1 ~ +4 天（6 天），但第 3 天起上游基本没有完整排期（12-16 只有 523 条），白占 15% 体积。改成 -1 ~ +2 天。\n\n结果：`epg.xml.gz` 从 **1.82MB 降到 1.24MB**，节目 149065 → 98149 条，聚合耗时 52 秒。\n\n## 网络恢复后自动重试\n\n电视开机时 Wi-Fi 常常还没连上，直播源和节目单都会加载失败、停在空白页，之后再也不会自己恢复，只能手动重启 App。\n\n现在注册了网络监听（新增 `ACCESS_NETWORK_STATE` 权限，normal 级安装即授予）：\n\n- 列表没加载出来 → 网络恢复后整个重新初始化\n- 列表正常但节目单是空的 → 只补拉节目单\n- 一分钟内只处理一次，网络抖动不会反复触发\n\n## 更新检查改成定时\n\n之前只在启动那一刻查一次清单，电视常年不关机就永远收不到新版本提示。现在每 6 小时复查一次（清单只有几 KB，开销可忽略）。\n\n## 刷新顺序调整\n\n直播源和节目单的定时刷新原来节目单在前，一次要下载 1.8MB 再解析，把直播源的刷新往后拖了七八秒。现在改成**直播源优先**——没有源就什么都看不了，节目单晚几秒无所谓。\n\n## 服务端（无需更新 App）\n\n- **修复了一个我上轮引入的问题**：18086 换成 nginx 后，原来管理 python http.server 的 `city-epg-http.service` 一直在 `activating auto-restart` 循环里每 3 秒重试失败（端口冲突）。已停止并禁用，`city.xml` 由 nginx 提供，实测 200 / 162KB。\n- **恢复被误删的 EPG 定时任务**：上轮装清理脚本时覆盖了 crontab，EPG 每天 4 次（04:35/10:35/16:35/22:35）的聚合任务丢失，已恢复并验证推送成功。\n- 新增 18086 存活检查：`docker restart` 只处理进程退出，服务假死时不会重启，现在每 5 分钟发一次真实请求探活，失败自动重启容器。\n"
 }
