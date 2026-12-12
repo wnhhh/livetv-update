@@ -30,6 +30,7 @@ fun SettingsEpgScreen(
     settingsViewModel: SettingsViewModel = settingsVM,
     toEpgSourceScreen: () -> Unit = {},
     toEpgRefreshTimeThresholdScreen: () -> Unit = {},
+    toEpgStaleHoursScreen: () -> Unit = {},
     onRefreshEpg: suspend () -> Result<String> = {
         Result.failure(IllegalStateException("当前环境不支持手动更新节目单"))
     },
@@ -86,6 +87,35 @@ fun SettingsEpgScreen(
                 trailingContent = { Text("${epgRefreshTimeThreshold}:00") },
                 supportingContent = "时间不到${epgRefreshTimeThreshold}:00节目单将不会自动刷新，手动更新不受此限制",
                 onSelect = toEpgRefreshTimeThresholdScreen,
+                link = true,
+            )
+        }
+
+        item {
+            val autoRefresh = settingsViewModel.epgAutoRefresh
+
+            SettingsListItem(
+                headlineContent = "自动后台更新",
+                supportingContent = if (autoRefresh) {
+                    "节目单超过「过期判定」时长会立刻在后台更新，不必等到刷新时间阈值"
+                } else {
+                    "只按刷新时间阈值更新，电视长期不重启时会一直用旧节目单"
+                },
+                trailingContent = { Switch(autoRefresh, null) },
+                onSelect = {
+                    settingsViewModel.epgAutoRefresh = !autoRefresh
+                },
+            )
+        }
+
+        item {
+            val staleHours = settingsViewModel.epgStaleHours
+
+            SettingsListItem(
+                headlineContent = "过期判定",
+                supportingContent = "超过 $staleHours 小时未更新即视为过期，立刻后台更新（「自动后台更新」关闭时不生效）",
+                trailingContent = { Text("$staleHours 小时") },
+                onSelect = toEpgStaleHoursScreen,
                 link = true,
             )
         }
