@@ -1,10 +1,10 @@
 {
-  "tag_name": "v3.3.40",
+  "tag_name": "v3.3.41",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40.apk",
-      "size": 17696236,
-      "sha256": "ea6deaaaf2cb188b1939e19614e274a85fbb9dad3dfb66b9a5035b4bf886a90f"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41.apk",
+      "size": 17700664,
+      "sha256": "6da6cce4e28b1cfec2d705d0159ea98656bd5e89e5fce374323139c12a87efbe"
     }
   ],
   "download_mirrors": [
@@ -13,22 +13,22 @@
   "abi_assets": [
     {
       "abi": "arm64-v8a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40-arm64-v8a.apk",
-      "size": 12172584,
-      "sha256": "f658c7a82a8ce4e7403875c0f9bf38b15493d7bab85d3a68a8bc6cfd65faaa32",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-arm64-v8a.apk",
+      "size": 12177010,
+      "sha256": "cb54b703acdbd0294e331fedcfd815968e446911bc4f5eafebf4099b95291eda",
       "download_mirrors": [
         "http://111.228.23.40:18086/update/livetv-arm64.apk"
       ]
     },
     {
       "abi": "armeabi-v7a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.40/livetv-3.3.40-armeabi-v7a.apk",
-      "size": 11272856,
-      "sha256": "eaf74cd19a7bfb1e2a19778e48d05ec3b6dfd3d4c534eea986d84dba20c966a9",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-armeabi-v7a.apk",
+      "size": 11277278,
+      "sha256": "f3217eeec3475bfeda547cdba521b9cef6237782f99888df27a59ced42c6a6f7",
       "download_mirrors": [
         "http://111.228.23.40:18086/update/livetv-armv7.apk"
       ]
     }
   ],
-  "body": "开发版当前与稳定版相同（3.3.40）。"
+  "body": "开发版当前与稳定版相同（3.3.41）。"
 }
