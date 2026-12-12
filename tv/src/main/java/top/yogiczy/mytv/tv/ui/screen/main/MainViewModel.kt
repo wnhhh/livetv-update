@@ -73,10 +73,19 @@ class MainViewModel : ViewModel() {
     private fun startAutoRefreshLoop() {
         viewModelScope.launch {
             var elapsed = 0L
+            var epgElapsed = 0L
 
             while (true) {
                 delay(60_000)
                 elapsed += 60_000
+                epgElapsed += 60_000
+
+                // 节目单过期检查放在最前面：它不看直播源的刷新间隔，
+                // 而下面几个 continue 会跳过后续语句，放后面会被吞掉
+                if (epgElapsed >= EPG_CHECK_INTERVAL_MS) {
+                    epgElapsed = 0
+                    checkEpgStale()
+                }
 
                 val interval = Configs.iptvSourceCacheTime
                 if (interval <= 0L || interval == Long.MAX_VALUE) {
@@ -101,6 +110,26 @@ class MainViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    /**
+     * 后台检查节目单是否过期，过期就立即静默更新
+     *
+     * 只读本地缓存文件时间，不发网络请求；真正需要更新时才走 [refreshEpg]。
+     * 这样电视常年不关机也能保持节目单新鲜，不必等用户重启 App。
+     */
+    private suspend fun checkEpgStale() {
+        if (!Configs.epgEnable || !Configs.epgAutoRefresh) return
+        if (_uiState.value !is MainUiState.Ready) return
+        if (epgRefreshing) return
+
+        val ageHours = runCatching {
+            EpgRepository(resolveEpgSource()).cacheAgeHours()
+        }.getOrDefault(0L)
+        if (ageHours < Configs.epgStaleHours) return
+
+        log.i("定时检查：节目单${ageText(ageHours)}，立即后台更新")
+        refreshEpg(force = true, silent = true)
     }
 
     fun init(forceRefresh: Boolean = false) {
@@ -293,46 +322,92 @@ class MainViewModel : ViewModel() {
             }
         }
 
-    private suspend fun refreshEpg() {
-        if (!Configs.epgEnable) return
+    /** 节目单正在更新，避免后台定时检查和手动更新撞在一起 */
+    @Volatile
+    private var epgRefreshing = false
 
-        if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < Configs.epgRefreshTimeThreshold) {
-            val threshold = Configs.epgRefreshTimeThreshold.toString().padStart(2, '0') + ":00"
-            log.i("当前时间未到${threshold}，不获取节目单")
+    private fun ageText(hours: Long): String = when {
+        hours == Long.MAX_VALUE -> "本地还没有缓存"
+        hours <= 0L -> "刚刚更新过"
+        else -> "已 ${hours} 小时未更新"
+    }
+
+    /**
+     * 获取节目单
+     *
+     * @param force 忽略「刷新时间阈值」与过期判断，直接清缓存重新下载
+     * @param silent 后台静默模式：失败只记日志，不弹提示、也不清空界面上的节目单
+     */
+    private suspend fun refreshEpg(force: Boolean = false, silent: Boolean = false) {
+        if (!Configs.epgEnable) return
+        if (_uiState.value !is MainUiState.Ready) return
+        if (epgRefreshing) {
+            log.i("节目单正在更新，跳过本次请求")
             return
         }
 
+        val staleHours = Configs.epgStaleHours
+        val ageHours = EpgRepository(resolveEpgSource()).cacheAgeHours()
+        val tooOld = ageHours >= staleHours
 
-        if (_uiState.value is MainUiState.Ready) {
-            EpgList.clearCache()
-            val channelGroupList = (_uiState.value as MainUiState.Ready).channelGroupList
-
-            flow {
-                emit(EpgRepository(resolveEpgSource()).getEpgList())
+        // 过期判断优先于刷新时间阈值：节目单已经太久没更新就直接拉，
+        // 不再等到设定钟点。电视常年不关机时，只靠阈值等下去，
+        // 节目单会一直停在几天前，而且一天只更新一次。
+        if (!force && !tooOld) {
+            val threshold = Configs.epgRefreshTimeThreshold
+            if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < threshold) {
+                log.i("当前未到 ${threshold}:00，且节目单${ageText(ageHours)}，暂不获取")
+                return
             }
-                .retryWhen { e, attempt ->
-                    if (attempt >= Constants.NETWORK_RETRY_COUNT) return@retryWhen false
-                    if (e !is HttpException) return@retryWhen false
+        }
 
-                    delay(Constants.NETWORK_RETRY_INTERVAL)
-                    true
+        epgRefreshing = true
+        try {
+            if (force || tooOld) EpgList.clearCache()
+
+            val ready = _uiState.value as? MainUiState.Ready ?: return
+            val filteredChannels = withContext(Dispatchers.Default) {
+                (ready.channelGroupList.channelList + Configs.iptvChannelFavoriteList.map { it.channel })
+                    .map { it.epgName }
+            }
+
+            val epgSource = resolveEpgSource()
+            val repository = EpgRepository(epgSource)
+
+            var epgList: EpgList? = null
+            var lastError: Exception? = null
+            for (attempt in 0..Constants.NETWORK_RETRY_COUNT) {
+                if (attempt > 0) delay(Constants.NETWORK_RETRY_INTERVAL)
+                try {
+                    epgList = repository.getEpgList()
+                    break
+                } catch (ex: Exception) {
+                    lastError = ex
+                    // 只有 HTTP 层面的失败值得重试，解析之类的错误重试也是白等
+                    if (ex !is HttpException) break
                 }
-                .catch {
-                    emit(EpgList())
+            }
+
+            val fresh = epgList
+            if (fresh == null) {
+                // 失败时保留界面现有的节目单：清空会让用户直接看不到任何节目
+                log.e("节目单获取失败，保留现有节目单", lastError)
+                if (!silent) {
                     Snackbar.show("节目单获取失败，请检查网络连接", type = SnackbarType.ERROR)
                 }
-                .map { epgList ->
-                    withContext(Dispatchers.Default) {
-                        val filteredChannels =
-                            (channelGroupList.channelList + Configs.iptvChannelFavoriteList.map { it.channel }).map { it.epgName }
+                return
+            }
 
-                        EpgList(epgList.filter { epg -> epg.channelList.any { it in filteredChannels } })
-                    }
-                }
-                .map { epgList ->
-                    _uiState.value = (_uiState.value as MainUiState.Ready).copy(epgList = epgList)
-                }
-                .collect()
+            val filtered = withContext(Dispatchers.Default) {
+                EpgList(fresh.filter { epg -> epg.channelList.any { it in filteredChannels } })
+            }
+
+            (_uiState.value as? MainUiState.Ready)?.let { latest ->
+                _uiState.value = latest.copy(epgList = filtered)
+            }
+            log.i("节目单更新完成（${epgSource.name}）：${filtered.size} 个频道")
+        } finally {
+            epgRefreshing = false
         }
     }
 
@@ -472,6 +547,9 @@ class MainViewModel : ViewModel() {
 
     companion object {
         var instance: MainViewModel? = null
+
+        /** 节目单过期检查间隔（毫秒） */
+        private val EPG_CHECK_INTERVAL_MS = Constants.EPG_AUTO_REFRESH_CHECK_MINUTES * 60_000L
     }
 }
 
