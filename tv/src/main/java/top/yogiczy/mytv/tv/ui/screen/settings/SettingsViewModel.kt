@@ -16,6 +16,7 @@ import top.yogiczy.mytv.core.data.entities.epgsource.EpgSource
 import top.yogiczy.mytv.core.data.entities.epgsource.EpgSourceList
 import top.yogiczy.mytv.core.data.entities.iptvsource.IptvSource
 import top.yogiczy.mytv.core.data.entities.iptvsource.IptvSourceList
+import top.yogiczy.mytv.core.data.utils.Constants
 import top.yogiczy.mytv.tv.sync.CloudSyncProvider
 import top.yogiczy.mytv.tv.ui.screen.Screens
 import top.yogiczy.mytv.tv.ui.screen.components.AppThemeDef
@@ -299,6 +300,24 @@ class SettingsViewModel : ViewModel() {
         set(value) {
             _epgRefreshTimeThreshold = value
             Configs.epgRefreshTimeThreshold = value
+            afterSetWhenCloudSyncAutoPull()
+        }
+
+    private var _epgAutoRefresh by mutableStateOf(true)
+    var epgAutoRefresh: Boolean
+        get() = _epgAutoRefresh
+        set(value) {
+            _epgAutoRefresh = value
+            Configs.epgAutoRefresh = value
+            afterSetWhenCloudSyncAutoPull()
+        }
+
+    private var _epgStaleHours by mutableIntStateOf(Constants.EPG_STALE_HOURS)
+    var epgStaleHours: Int
+        get() = _epgStaleHours
+        set(value) {
+            _epgStaleHours = value
+            Configs.epgStaleHours = value
             afterSetWhenCloudSyncAutoPull()
         }
 
@@ -671,6 +690,8 @@ class SettingsViewModel : ViewModel() {
         _epgSourceCurrent = Configs.epgSourceCurrent
         _epgSourceList = Configs.epgSourceList
         _epgRefreshTimeThreshold = Configs.epgRefreshTimeThreshold
+        _epgAutoRefresh = Configs.epgAutoRefresh
+        _epgStaleHours = Configs.epgStaleHours
         _epgSourceFollowIptv = Configs.epgSourceFollowIptv
         _epgChannelReserveList = Configs.epgChannelReserveList
         _uiShowEpgProgrammeProgress = Configs.uiShowEpgProgrammeProgress
