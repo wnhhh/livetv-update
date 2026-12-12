@@ -37,6 +37,7 @@ import top.yogiczy.mytv.tv.ui.screen.settings.categories.SettingsVideoPlayerScre
 import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsChannelGroupVisibilityScreen
 import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsCloudSyncProviderScreen
 import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsEpgRefreshTimeThresholdScreen
+import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsEpgStaleHoursScreen
 import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsEpgSourceScreen
 import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsIptvHybridModeScreen
 import top.yogiczy.mytv.tv.ui.screen.settings.subcategories.SettingsIptvSourceCacheTimeScreen
@@ -119,6 +120,9 @@ fun SettingsScreen(
                         toEpgSourceScreen = { navController.navigateSingleTop(SettingsSubCategories.EPG_SOURCE.name) },
                         toEpgRefreshTimeThresholdScreen = {
                             navController.navigateSingleTop(SettingsSubCategories.EPG_REFRESH_TIME_THRESHOLD.name)
+                        },
+                        toEpgStaleHoursScreen = {
+                            navController.navigateSingleTop(SettingsSubCategories.EPG_STALE_HOURS.name)
                         },
                         onRefreshEpg = onRefreshEpg,
                         onBackPressed = { navController.navigateUp() },
@@ -307,6 +311,17 @@ fun SettingsScreen(
                     SettingsEpgRefreshTimeThresholdScreen(
                         timeThresholdProvider = { settingsViewModel.epgRefreshTimeThreshold },
                         onTimeThresholdChanged = { settingsViewModel.epgRefreshTimeThreshold = it },
+                        onBackPressed = { navController.navigateUp() },
+                    )
+                }
+
+                composable(SettingsSubCategories.EPG_STALE_HOURS.name) {
+                    SettingsEpgStaleHoursScreen(
+                        staleHoursProvider = { settingsViewModel.epgStaleHours },
+                        onStaleHoursChanged = {
+                            settingsViewModel.epgStaleHours = it
+                            navController.navigateUp()
+                        },
                         onBackPressed = { navController.navigateUp() },
                     )
                 }
