@@ -18,8 +18,8 @@ android {
         applicationId = "com.livetv.player"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 30
-        versionName = "3.3.37"
+        versionCode = 35
+        versionName = "3.3.42"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -86,15 +86,19 @@ android {
         }
     }
 
-    // splits {
-    //     abi {
-    //         isEnable = true
-    //         isUniversalApk = false
-    //         reset()
-    //         // noinspection ChromeOsAbiSupport
-    //         include("arm64-v8a")
-    //     }
-    // }
+    // ABI 分包：共享包 16.9MB，其中两份 so 只会上其中一份。
+    // 国内 TV 盒子绝大多数是 arm64-v8a，少量运营商老盒子还是 32 位 arm。
+    // 同时出 universal 包兜底——清单里 assets[0] 仍指向它，
+    // 老版本客户端行为不变，只有新版会按 SUPPORTED_ABIS 选自己的包。
+    splits {
+        abi {
+            isEnable = true
+            isUniversalApk = true
+            reset()
+            // noinspection ChromeOsAbiSupport
+            include("arm64-v8a", "armeabi-v7a")
+        }
+    }
 }
 
 dependencies {
