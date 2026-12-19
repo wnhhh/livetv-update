@@ -27,7 +27,7 @@ object Constants {
     /**
      * 直播源（发布在 GitHub，三条通道同一份文件）
      *
-     * 仓库 wnhhh/iptv-list，由 111.228.23.40:8899 的 IPTV 服务生成并推送，
+     * 仓库 wnhhh/iptv-list，由 8.138.155.100:8899 的 IPTV 服务生成并推送，
      * 自建那个地址就是源头，内容与代理拿到的一致（实测 MD5 相同）。
      *
      * 2026-12-05 21:00 实测同 234KB 文件：
@@ -44,7 +44,17 @@ object Constants {
     const val IPTV_CDN_URL =
         "https://gcore.jsdelivr.net/gh/wnhhh/iptv-list@main/iptv.txt"
 
-    const val IPTV_SELF_URL = "http://111.228.23.40:8899/iptv.txt"
+    const val IPTV_SELF_URL = "http://8.138.155.100:8899/iptv.txt"
+
+    /**
+     * 已迁移的旧服务器直播源地址
+     *
+     * 2026-12-19 服务从 111.228.23.40 迁到 8.138.155.100。
+     * 老用户的配置里存的是旧 IP，迁移时按这个集合识别「内置直播源」再换成新地址。
+     */
+    val LEGACY_IPTV_URLS = setOf(
+        "http://111.228.23.40:8899/iptv.txt",
+    )
 
     /**
      * 直播源
@@ -53,10 +63,15 @@ object Constants {
         listOf(
             IptvSource(
                 name = "我的直播源",
-                url = IPTV_PROXY_URL,
-                // 主通道抽风时依次往下试，第一个取到内容即停；
-                // 直播源是单点的话，代理一挂就是整屏空白
-                extraUrls = listOf(IPTV_CDN_URL, IPTV_SELF_URL),
+                // 顺序按 2026-12-12 实测重排（230KB 文件）：
+                //   自建 8899 0.67s ← 实时，iptv.txt 每 30 分钟更新
+                //   gcore    1.7s  ← 有 12h CDN 缓存，发版后可能滞后
+                //   gh-proxy 5.0s  ← 最后兜底
+                // 主通道必须放自建：直播源半小时一变，CDN 缓存会让大家拿到旧列表。
+                // 自建单机 + 3Mbps 出口，只在启动和 6 小时刷新时拉，并发不高；
+                // 真被打爆就自动落到 gcore，不至于整屏空白。
+                url = IPTV_SELF_URL,
+                extraUrls = listOf(IPTV_CDN_URL, IPTV_PROXY_URL),
             ),
         )
     )
@@ -72,7 +87,7 @@ object Constants {
     /**
      * 聚合节目单（GitHub 自动发布）
      *
-     * 111.228.23.40 上的聚合器把 loc.cc + epg.pw(CN/HK/TW) + 市级台合并成一份标准 XMLTV，
+     * 8.138.155.100 上的聚合器把 loc.cc + epg.pw(CN/HK/TW) + 市级台合并成一份标准 XMLTV，
      * 每天 04:20 / 10:20 / 16:20 / 22:20 生成，04:35 / 10:35 / 16:35 / 22:35 推到
      * GitHub 仓库 wnhhh/epg（单 commit，force push，不堆历史）。
      *
@@ -97,6 +112,8 @@ object Constants {
     /** 备用 1：gh-proxy 加速代理 */
     const val EPG_AGGREGATED_URL_BACKUP =
         "https://gh-proxy.com/raw.githubusercontent.com/wnhhh/epg/main/epg.xml.gz"
+    // 已从聚合源的通道列表移除：1.8MB 走 gh-proxy 实测只有 23~59KB/s，
+    // 45 秒直接超时，留着只会让主通道失败后先空等一轮。保留常量仅作兼容引用。
 
     /** 备用 2：jsDelivr testingcf 节点（与 gcore 不同骨干，gcore 抽风时可用） */
     const val EPG_AGGREGATED_URL_BACKUP2 =
@@ -111,6 +128,8 @@ object Constants {
     val LEGACY_EPG_AGGREGATED_URLS = setOf(
         // 3.3.29 ~ 3.3.31：fastly 节点（小文件测速误导，1.8MB 时被限速到 69KB/s）
         "https://fastly.jsdelivr.net/gh/wnhhh/epg@main/epg.xml.gz",
+        // 2026-12-19 服务迁移前的自建地址
+        "http://111.228.23.40:18086/epg.xml.gz",
     )
 
     /**
@@ -118,15 +137,15 @@ object Constants {
      *
      * 云服务器直接吐文件，没有 CDN 缓存，实测 1.8MB / 5s。CDN 抽风时切到这个。
      */
-    const val EPG_AGGREGATED_URL_SELF = "http://111.228.23.40:18086/epg.xml.gz"
+    const val EPG_AGGREGATED_URL_SELF = "http://8.138.155.100:18086/epg.xml.gz"
 
     /**
      * 市级台补充节目单（自建服务）
      *
-     * 公开 EPG 源不收录的市级台，由 111.228.23.40 上的抓取服务每天 04:10 从电视猫生成，
+     * 公开 EPG 源不收录的市级台，由 8.138.155.100 上的抓取服务每天 04:10 从电视猫生成，
      * 输出标准 XMLTV，字段与其它源一致。已包含在聚合节目单里，这里保留单源方便排查。
      */
-    const val CITY_EPG_URL = "http://111.228.23.40:18086/city.xml"
+    const val CITY_EPG_URL = "http://8.138.155.100:18086/city.xml"
 
     /**
      * 节目单来源
@@ -151,16 +170,18 @@ object Constants {
     val EPG_SOURCE_LIST = EpgSourceList(
         listOf(
             EpgSource(
-                name = "聚合节目单（推荐·GitHub 加速）",
-                url = EPG_AGGREGATED_URL,
-                // 四个通道是同一份文件的镜像，按台名去重后不会出现重复节目。
-                // mirrors = true 表示「失败才往下试」：命中第一个通道就停，
-                // 否则同一份 1.8MB 会被串行下载四遍，白等一分多钟。
-                // 顺序按实测速度排：gcore 3.7s → gh-proxy 16s → testingcf 4s → 自建 5s
+                name = "聚合节目单（推荐·自建直连）",
+                // 主通道必须是自己这台：EPG 每 6 小时更新一次，
+                // 而 jsDelivr 的 s-maxage 是 12 小时，实测新产物推上去后
+                // gcore / testingcf 两个节点仍在发旧文件（1.83MB vs 新的 1.24MB）。
+                // 拿 12 小时前的节目单比多等 1 秒严重得多。
+                url = EPG_AGGREGATED_URL_SELF,
+                // 三个通道是同一份文件的镜像，按台名去重后不会出现重复节目。
+                // mirrors = true 表示「失败才往下试」：命中第一个通道就停。
+                // 2026-12-12 实测：自建 434KB/s(3.0s) → gcore 610KB/s → testingcf 458KB/s
                 extraUrls = listOf(
-                    EPG_AGGREGATED_URL_BACKUP,
+                    EPG_AGGREGATED_URL,
                     EPG_AGGREGATED_URL_BACKUP2,
-                    EPG_AGGREGATED_URL_SELF,
                 ),
                 mirrors = true,
             ),
@@ -212,8 +233,11 @@ object Constants {
      *
      * 本地缓存超过这个时长就不再受上面的刷新时间阈值限制，立刻在后台更新。
      * 电视常年不关机，只在启动时判断一次的话，节目单会一直停在几天前。
+     *
+     * 取 6 小时是为了对齐服务端：聚合节目单每天 04:35 / 10:35 / 16:35 / 22:35 更新四次，
+     * 设成 12 小时的话用户最多会看到半天前的排期，当天晚上新增的节目看不到。
      */
-    const val EPG_STALE_HOURS = 12
+    const val EPG_STALE_HOURS = 6
 
     /**
      * 后台检查节目单是否过期的间隔（分钟）
@@ -297,7 +321,7 @@ object Constants {
      * 因此：清单和安装包都并发打全部通道，谁先回用谁（raceText），
      * 再由 Downloader 测速挑最快的完整下载。
      */
-    const val UPDATE_MIRROR_BASE = "http://111.228.23.40:18086/update"
+    const val UPDATE_MIRROR_BASE = "http://8.138.155.100:18086/update"
 
     /**
      * 更新清单所在目录（仓库 main 分支根）
