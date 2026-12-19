@@ -1,34 +1,37 @@
 {
-  "tag_name": "v3.3.41",
+  "tag_name": "v3.3.42",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41.apk",
-      "size": 17700664,
-      "sha256": "6da6cce4e28b1cfec2d705d0159ea98656bd5e89e5fce374323139c12a87efbe"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.42/livetv-3.3.42.apk",
+      "size": 17699501,
+      "sha256": "c273178e9c5346df791baa9a1fe583780dfa8904dec21d3c6a9ef6737c775699"
     }
   ],
   "download_mirrors": [
+    "http://8.138.155.100:18086/update/livetv.apk",
     "http://111.228.23.40:18086/update/livetv.apk"
   ],
   "abi_assets": [
     {
       "abi": "arm64-v8a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-arm64-v8a.apk",
-      "size": 12177010,
-      "sha256": "cb54b703acdbd0294e331fedcfd815968e446911bc4f5eafebf4099b95291eda",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.42/livetv-3.3.42-arm64-v8a.apk",
+      "size": 12175849,
+      "sha256": "ea939b341a61f6fe56eef2d3265f5c93d20c6e910596612d0e7c7e95d30084fd",
       "download_mirrors": [
+        "http://8.138.155.100:18086/update/livetv-arm64.apk",
         "http://111.228.23.40:18086/update/livetv-arm64.apk"
       ]
     },
     {
       "abi": "armeabi-v7a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-armeabi-v7a.apk",
-      "size": 11277278,
-      "sha256": "f3217eeec3475bfeda547cdba521b9cef6237782f99888df27a59ced42c6a6f7",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.42/livetv-3.3.42-armeabi-v7a.apk",
+      "size": 11276121,
+      "sha256": "96fac7d3b9f05668d81e719e9ae1c347dce8a74abaa06d402035ecaae0bb36e2",
       "download_mirrors": [
+        "http://8.138.155.100:18086/update/livetv-armv7.apk",
         "http://111.228.23.40:18086/update/livetv-armv7.apk"
       ]
     }
   ],
-  "body": "## 修正：节目单主通道改成自建\n\n上一版把 EPG 主通道留给了 jsDelivr，只看下载速度（610KB/s vs 自建 434KB/s），忽略了缓存策略：\n\n```\n新产物 1.24MB 推上去后实测\n  gcore.jsdelivr     1832299  ← 还是旧的\n  testingcf.jsdelivr 1832299  ← 还是旧的\n  自建 18086         1304378  ← 新的\n```\n\njsDelivr 的 `s-maxage` 是 12 小时，而 EPG 每 6 小时更新一次，意味着用户**永远拿不到最新那一版**，还会继续看到本次刚修掉的重复节目。\n\n现在改成 **自建 → gcore → testingcf**。自建 3.0 秒下完 1.24MB，多等 1 秒换 6 小时的新鲜度。\n\n## 老配置自动迁移\n\n改通道顺序后内置源的名字也变了，原来只按「名字相同」判断是否内置源，老用户升级后会继续用旧配置（gcore 打头）。\n\n现在按「URL 是否属于内置源的任一通道」+「名字是否以『聚合节目单』开头」双重判断，升级后自动切到新顺序，用户不用手动改节目单源。\n\n## 顺带说明\n\n上一版（3.3.40）的内容都还在：EPG 跨源去重（剔除 958 条）、时间窗收窄（1.82MB → 1.24MB）、网络恢复自动重试、更新检查定时、直播源优先刷新。\n"
+  "body": "## 服务器迁移到 8.138.155.100\n\n直播源与节目单的自建地址全部切到新服务器（端口不变）：\n\n| 用途 | 地址 |\n|---|---|\n| 直播源（主通道） | `http://8.138.155.100:8899/iptv.txt` |\n| 聚合节目单（主通道） | `http://8.138.155.100:18086/epg.xml.gz` |\n| 市级台节目单 | `http://8.138.155.100:18086/city.xml` |\n| 更新清单 / 安装包镜像 | `http://8.138.155.100:18086/update/` |\n\n## 老配置自动迁移\n\n选中项是整对象存进本地的，只改常量的话老用户升级后会继续请求旧 IP 111.228.23.40。现在：\n\n- **直播源**：地址落在「内置源任一通道（含旧服务器 8899 地址）」就自动换成新的内置源（自建 → gcore → gh-proxy）\n- **节目单**：地址属于内置源通道、或名字以「聚合节目单」开头，就切到当前主通道顺序（自建 → gcore → testingcf）\n\n用户不用手动改订阅源，升级后重启 App 即自动完成切换。\n\n## 上一版的改动仍在\n\n- EPG 主通道改自建直连（jsDelivr 12 小时缓存会一直发旧节目单）\n- EPG 跨源去重、时间窗 -1~+2 天\n- 网络恢复自动重试、每 6 小时检查一次更新、直播源优先刷新\n- 更新下载并发竞速 + 后台预下载，ABI 分包（arm64 / armv7 各自更小）\n"
 }
