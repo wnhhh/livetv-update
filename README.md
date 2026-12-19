@@ -152,12 +152,12 @@ bash tools/release.sh 3.3.21
 ## 在线更新是怎么工作的
 
 ```
-应用 ─┬→ 111.228.23.40:18086/update/tv-stable.json   （自建镜像，实时，约 0.1s）
+应用 ─┬→ 8.138.155.100:18086/update/tv-stable.json   （自建镜像，实时，约 0.1s）
       ├→ testingcf.jsdelivr.net/.../tv-stable.json    （CDN，分支引用有 12 小时缓存）
       ├→ gh-proxy.com/raw.githubusercontent.com/...   （经常连上但不给数据）
       └→ raw.githubusercontent.com/...                （国内通常不可达）
                        ↓ 并发竞速，谁先回用谁；清单里的 download_mirrors + 代理链做下载候选
-                  http://111.228.23.40:18086/update/livetv.apk   （实测 375KB/s）
+                  http://8.138.155.100:18086/update/livetv.apk   （实测 375KB/s）
 ```
 
 - 清单和安装包都**并发打全部通道**，不再顺序重试：顺序重试时 gh-proxy 能建连、能返回 200，
