@@ -1,34 +1,37 @@
 {
-  "tag_name": "v3.3.41",
+  "tag_name": "v3.3.42",
   "assets": [
     {
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41.apk",
-      "size": 17700664,
-      "sha256": "6da6cce4e28b1cfec2d705d0159ea98656bd5e89e5fce374323139c12a87efbe"
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.42/livetv-3.3.42.apk",
+      "size": 17699501,
+      "sha256": "c273178e9c5346df791baa9a1fe583780dfa8904dec21d3c6a9ef6737c775699"
     }
   ],
   "download_mirrors": [
+    "http://8.138.155.100:18086/update/livetv.apk",
     "http://111.228.23.40:18086/update/livetv.apk"
   ],
   "abi_assets": [
     {
       "abi": "arm64-v8a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-arm64-v8a.apk",
-      "size": 12177010,
-      "sha256": "cb54b703acdbd0294e331fedcfd815968e446911bc4f5eafebf4099b95291eda",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.42/livetv-3.3.42-arm64-v8a.apk",
+      "size": 12175849,
+      "sha256": "ea939b341a61f6fe56eef2d3265f5c93d20c6e910596612d0e7c7e95d30084fd",
       "download_mirrors": [
+        "http://8.138.155.100:18086/update/livetv-arm64.apk",
         "http://111.228.23.40:18086/update/livetv-arm64.apk"
       ]
     },
     {
       "abi": "armeabi-v7a",
-      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.41/livetv-3.3.41-armeabi-v7a.apk",
-      "size": 11277278,
-      "sha256": "f3217eeec3475bfeda547cdba521b9cef6237782f99888df27a59ced42c6a6f7",
+      "browser_download_url": "https://github.com/wnhhh/livetv-update/releases/download/v3.3.42/livetv-3.3.42-armeabi-v7a.apk",
+      "size": 11276121,
+      "sha256": "96fac7d3b9f05668d81e719e9ae1c347dce8a74abaa06d402035ecaae0bb36e2",
       "download_mirrors": [
+        "http://8.138.155.100:18086/update/livetv-armv7.apk",
         "http://111.228.23.40:18086/update/livetv-armv7.apk"
       ]
     }
   ],
-  "body": "测试版当前与稳定版相同（3.3.41）。"
+  "body": "测试版当前与稳定版相同（3.3.42）。"
 }
