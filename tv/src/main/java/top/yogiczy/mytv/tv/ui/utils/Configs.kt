@@ -132,6 +132,9 @@ object Configs {
         /** 节目单过期判定（小时） */
         EPG_STALE_HOURS,
 
+        /** 上次生成节目单缓存时的频道表指纹，用来判断要不要重下 */
+        EPG_CHANNEL_FINGERPRINT,
+
         /** 节目单跟随直播源 */
         EPG_SOURCE_FOLLOW_IPTV,
 
@@ -175,6 +178,12 @@ object Configs {
 
         /** 更新通道 */
         UPDATE_CHANNEL,
+
+        /** 上次测速最快的下载通道地址 */
+        UPDATE_FAST_URL,
+
+        /** 上次测速的时间戳，用于 24 小时后失效重测 */
+        UPDATE_FAST_URL_AT,
 
         /** 后台预下载更新包 */
         UPDATE_AUTO_PREPARE,
@@ -317,16 +326,26 @@ object Configs {
         set(value) = SP.putString(KEY.IPTV_SOURCE_CURRENT.name, Globals.json.encodeToString(value))
 
     /**
-     * 内置直播源的通道补齐
+     * 内置直播源的通道补齐 / 服务器迁移
      *
-     * 3.3.32 及更早版本的内置直播源只有单通道（gh-proxy），代理抽风就整屏空白。
-     * 选中项是整对象存进 SP 的，改常量不会影响已存的快照，这里给内置源补上备用通道；
-     * 用户自己添加或改过地址的源不动。
+     * 选中项是整对象存进 SP 的，改常量不会影响已存的快照：
+     * - 3.3.32 及更早版本只有单通道（gh-proxy），代理抽风就整屏空白
+     * - 2026-12-19 服务器从 111.228.23.40 迁到 8.138.155.100，老配置里存的是旧 IP
+     *
+     * 按「URL 属于内置源的任一通道（含旧服务器地址）」识别，命中就换成当前内置源；
+     * 用户自己添加/改过地址的源不在集合里，原样返回。
      */
     private fun migrateBuiltinIptvSource(source: IptvSource): IptvSource {
         val builtin = Constants.IPTV_SOURCE_LIST.first()
-        val isBuiltinWithoutBackup = source.url.trim() == builtin.url && source.extraUrls.isEmpty()
-        if (!isBuiltinWithoutBackup) return source
+        val builtinUrls = buildSet {
+            add(builtin.url.trim())
+            addAll(builtin.extraUrls.map { it.trim() })
+            addAll(Constants.LEGACY_IPTV_URLS)
+        }
+        if (source.url.trim() !in builtinUrls) return source
+
+        // 已经是最新内置源（地址和通道顺序都一致）就不重复写
+        if (source.url.trim() == builtin.url && source.extraUrls == builtin.extraUrls) return source
 
         val migrated = builtin.copy(
             name = source.name.ifBlank { builtin.name },
@@ -474,9 +493,18 @@ object Configs {
      */
     private fun migrateBuiltinEpgSource(source: EpgSource): EpgSource {
         val builtin = Constants.EPG_SOURCE_LIST.first()
-        val isLegacyBuiltin = source.url.trim() in Constants.LEGACY_EPG_AGGREGATED_URLS ||
-            source.name == builtin.name
-        if (!isLegacyBuiltin) return source
+
+        // 内置聚合源的任一通道（含已下线的历史域名）都算「内置源」，升级后自动换成
+        // 当前推荐的主通道顺序。只比名字不够：通道顺序一改名字就变，老配置会迁移不过来。
+        val builtinUrls = buildSet {
+            add(builtin.url.trim())
+            addAll(builtin.extraUrls.map { it.trim() })
+            addAll(Constants.LEGACY_EPG_AGGREGATED_URLS)
+        }
+        val isBuiltin = source.url.trim() in builtinUrls ||
+            source.name == builtin.name ||
+            source.name.startsWith("聚合节目单")
+        if (!isBuiltin) return source
 
         // 顺手写回，避免每次读都走一遍判断
         runCatching {
@@ -506,6 +534,16 @@ object Configs {
     var epgStaleHours: Int
         get() = SP.getInt(KEY.EPG_STALE_HOURS.name, Constants.EPG_STALE_HOURS)
         set(value) = SP.putInt(KEY.EPG_STALE_HOURS.name, value)
+
+    /**
+     * 上次生成节目单缓存时的频道表指纹
+     *
+     * 节目单缓存是按频道白名单裁剪过的，指纹变了说明频道表改了，必须重下，
+     * 否则新加的台会一直显示「无节目单」直到缓存自然过期。纯本机状态，不参与云同步。
+     */
+    var epgChannelFingerprint: String
+        get() = SP.getString(KEY.EPG_CHANNEL_FINGERPRINT.name, "")
+        set(value) = SP.putString(KEY.EPG_CHANNEL_FINGERPRINT.name, value)
 
     /** 节目单跟随直播源 */
     var epgSourceFollowIptv: Boolean
@@ -591,6 +629,21 @@ object Configs {
     var updateChannel: String
         get() = SP.getString(KEY.UPDATE_CHANNEL.name, "stable")
         set(value) = SP.putString(KEY.UPDATE_CHANNEL.name, value)
+
+    /**
+     * 上次测速最快的下载通道
+     *
+     * 每次下载都对 4 个通道各探 512KB（合计 2MB、多花 3~5 秒），
+     * 记下来 24 小时内直接复用，网络没大变时没必要每回都重测。
+     */
+    var updateFastUrl: String
+        get() = SP.getString(KEY.UPDATE_FAST_URL.name, "")
+        set(value) = SP.putString(KEY.UPDATE_FAST_URL.name, value)
+
+    /** 上次测速时间（毫秒时间戳） */
+    var updateFastUrlAt: Long
+        get() = SP.getLong(KEY.UPDATE_FAST_URL_AT.name, 0L)
+        set(value) = SP.putLong(KEY.UPDATE_FAST_URL_AT.name, value)
 
     /**
      * 后台预下载更新包
